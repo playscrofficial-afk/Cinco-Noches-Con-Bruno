@@ -1,0 +1,704 @@
+import { Volume2 } from 'lucide-react';
+import { GAME_ASSETS } from '../game/assets';
+import { CAMERAS, CAMERA_MAP, CameraId, LocationId } from '../game/types';
+import { AnimatronicFigure } from './AnimatronicFigure';
+import { StaticNoiseCanvas } from './StaticNoiseCanvas';
+
+interface CameraMonitorProps {
+  activeCam: CameraId;
+  onSelectCam: (cam: CameraId) => void;
+  brunoLoc: LocationId;
+  pipLoc: LocationId;
+  margaLoc: LocationId;
+  roccoStage: number; // 0 = closed, 1 = peeking, 2 = leaning, 3 = gone
+  roccoSprinting: boolean;
+  goldenPoster: boolean;
+  interferenceBurst: boolean;
+}
+
+/**
+ * Authentic FNaF 1 style pre-rendered 3D CCTV monitor.
+ * Every animatronic on cameras uses full 3D ray-traced composite frames
+ * where characters physically stand inside the room casting real shadows.
+ */
+export function CameraMonitor({
+  activeCam,
+  onSelectCam,
+  brunoLoc,
+  pipLoc,
+  margaLoc,
+  roccoStage,
+  roccoSprinting,
+  goldenPoster,
+  interferenceBurst,
+}: CameraMonitorProps) {
+  const camInfo = CAMERA_MAP[activeCam];
+
+  const brunoHere = brunoLoc === activeCam;
+  const pipHere = pipLoc === activeCam;
+  const margaHere = margaLoc === activeCam;
+
+  const renderCameraFrame = () => {
+    switch (activeCam) {
+      /* ================= CAM 1A: SHOW STAGE ================= */
+      case '1A': {
+        // Real FNaF 1 style: every combination uses its own full 3D ray-traced render
+        let stageSrc: string = GAME_ASSETS.stageEmpty;
+        let stageAlt = 'Escenario Principal vacío';
+
+        if (pipHere && brunoHere && margaHere) {
+          stageSrc = GAME_ASSETS.sceneStageTrio;
+          stageAlt = 'Escenario Principal con Pip, Bruno y Marga';
+        } else if (!pipHere && brunoHere && margaHere) {
+          stageSrc = GAME_ASSETS.stageNoPip;
+          stageAlt = 'Escenario Principal con Bruno y Marga';
+        } else if (pipHere && brunoHere && !margaHere) {
+          stageSrc = GAME_ASSETS.stageNoMarga;
+          stageAlt = 'Escenario Principal con Pip y Bruno';
+        } else if (!pipHere && brunoHere && !margaHere) {
+          stageSrc = GAME_ASSETS.stageOnlyBruno;
+          stageAlt = 'Escenario Principal con Bruno solo';
+        } else if (pipHere && !brunoHere && margaHere) {
+          stageSrc = GAME_ASSETS.stageNoBruno;
+          stageAlt = 'Escenario Principal con Pip y Marga';
+        } else if (pipHere || margaHere) {
+          // Rare fallback if Bruno ever leaves before both companions
+          stageSrc = GAME_ASSETS.stageNoBruno;
+          stageAlt = 'Escenario Principal parcialmente vacío';
+        }
+
+        return (
+          <img
+            key={`1A-${stageSrc}`}
+            src={stageSrc}
+            alt={stageAlt}
+            decoding="sync"
+            loading="eager"
+            referrerPolicy="no-referrer"
+            draggable={false}
+            className="w-full h-full object-cover object-center"
+          />
+        );
+      }
+
+      /* ================= CAM 1B: DINING AREA ================= */
+      case '1B': {
+        if (pipHere) {
+          return (
+            <img
+              key="1B-pip"
+              src={GAME_ASSETS.sceneDiningPip}
+              alt="Pip en el Comedor"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover object-center"
+            />
+          );
+        }
+        if (margaHere) {
+          return (
+            <img
+              key="1B-marga"
+              src={GAME_ASSETS.sceneDiningMarga}
+              alt="Marga en el Comedor"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover object-center"
+            />
+          );
+        }
+        if (brunoHere) {
+          return (
+            <img
+              key="1B-bruno"
+              src={GAME_ASSETS.sceneCornerBruno}
+              alt="Bruno oculto en el Comedor"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover object-center scale-[1.1]"
+              style={{ filter: 'brightness(0.62) contrast(1.3)' }}
+            />
+          );
+        }
+        return (
+          <img
+            key="1B-empty"
+            src={GAME_ASSETS.camDiningHall}
+            alt="Comedor vacío"
+            decoding="sync"
+            loading="eager"
+            referrerPolicy="no-referrer"
+            draggable={false}
+            className="w-full h-full object-cover object-center"
+          />
+        );
+      }
+
+      /* ================= CAM 1C: PIRATE COVE / CUEVA DEL PANTANO ================= */
+      case '1C': {
+        const isGone = roccoStage >= 3;
+        return (
+          <div className="relative w-full h-full flex items-center justify-center bg-black overflow-hidden">
+            {/* Pixel-locked 16:9 stage so easel text & curtains match wood frame at every screen size */}
+            <div
+              className="relative shrink-0"
+              style={{
+                width: 'max(100%, calc(100vh * 16 / 9))',
+                aspectRatio: '16 / 9',
+              }}
+            >
+              <img
+                key="1C-cove"
+                src={GAME_ASSETS.sceneCoveRocco}
+                alt="Cueva del Pantano"
+                decoding="sync"
+                loading="eager"
+                referrerPolicy="no-referrer"
+                draggable={false}
+                className="w-full h-full object-fill"
+              />
+
+              {/* Stage 3 (gone): blackout empty doorway behind the open curtains */}
+              {isGone && (
+                <div
+                  aria-hidden="true"
+                  className="absolute top-[21%] bottom-[22.5%] left-[41.5%] right-[40%] bg-[radial-gradient(ellipse_at_50%_55%,rgba(2,2,3,1)_58%,rgba(4,4,6,0.95)_76%,transparent_96%)]"
+                />
+              )}
+
+              {/* Stage 0 (closed): heavy crimson velvet curtains drawn strictly across the stage gap */}
+              {roccoStage === 0 && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-[21%] bottom-[22.5%] left-[41.5%] w-[9.6%] bg-gradient-to-r from-[#21070d] via-[#451420] to-[#170408] shadow-[10px_0_24px_rgba(0,0,0,0.92)]"
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(90deg, rgba(0,0,0,0.42) 0px, transparent 12px, rgba(0,0,0,0.32) 26px)',
+                    }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-[21%] bottom-[22.5%] left-[50.8%] w-[9.2%] bg-gradient-to-l from-[#21070d] via-[#451420] to-[#170408] shadow-[-10px_0_24px_rgba(0,0,0,0.92)]"
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(90deg, rgba(0,0,0,0.42) 0px, transparent 12px, rgba(0,0,0,0.32) 26px)',
+                    }}
+                  />
+                </>
+              )}
+
+              {/* Stage 1 (peeking): curtains narrowed around Rocco's glowing amber eye */}
+              {roccoStage === 1 && (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-[21%] bottom-[22.5%] left-[41.5%] w-[7%] bg-gradient-to-r from-[#21070d] via-[#451420] to-[#170408] shadow-[10px_0_22px_rgba(0,0,0,0.9)]"
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(90deg, rgba(0,0,0,0.4) 0px, transparent 12px, rgba(0,0,0,0.3) 26px)',
+                    }}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-[21%] bottom-[22.5%] left-[52.8%] w-[7.2%] bg-gradient-to-l from-[#21070d] via-[#451420] to-[#170408] shadow-[-10px_0_22px_rgba(0,0,0,0.9)]"
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(90deg, rgba(0,0,0,0.4) 0px, transparent 12px, rgba(0,0,0,0.3) 26px)',
+                    }}
+                  />
+                </>
+              )}
+
+              {/* Weathered chalky text painted directly onto the dark wooden easel board */}
+              <div
+                className="absolute flex flex-col items-center justify-center text-center pointer-events-none select-none z-10"
+                style={{
+                  left: '18.9%',
+                  top: '51%',
+                  width: '12.6%',
+                  height: '20.5%',
+                  transform: 'perspective(380px) rotateY(22deg) rotate(-10deg) skewX(-5deg)',
+                }}
+              >
+                <p
+                  className={`font-crt font-bold leading-[0.95] text-[#ede5d2]/85 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+                    isGone ? 'text-[clamp(14px,2.1vw,32px)]' : 'text-[clamp(12px,1.75vw,26px)]'
+                  }`}
+                >
+                  {isGone ? '¡SOY YO!' : '¡LO SIENTO!'}
+                </p>
+                {!isGone && (
+                  <p className="font-crt text-[clamp(9px,1.2vw,18px)] leading-[1.05] tracking-wide text-[#dfd5bf]/75 mt-1 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+                    FUERA DE
+                    <br />
+                    SERVICIO
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      /* ================= CAM 2A: WEST HALLWAY ================= */
+      case '2A': {
+        if (roccoSprinting) {
+          return (
+            <div className="relative w-full h-full overflow-hidden bg-black">
+              <img
+                key="2A-rocco"
+                src={GAME_ASSETS.sceneWestRoccoSprint}
+                alt="Pasillo Oeste - ¡Rocco corriendo hacia la oficina!"
+                decoding="sync"
+                loading="eager"
+                referrerPolicy="no-referrer"
+                draggable={false}
+                className="w-full h-full object-cover object-center animate-rocco-sprint"
+              />
+            </div>
+          );
+        }
+        return (
+          <img
+            key={pipHere ? '2A-pip' : '2A-empty'}
+            src={pipHere ? GAME_ASSETS.sceneWestHallPip : GAME_ASSETS.camWestHall}
+            alt="Pasillo Oeste"
+            decoding="sync"
+            loading="eager"
+            referrerPolicy="no-referrer"
+            draggable={false}
+            className="w-full h-full object-cover object-center"
+          />
+        );
+      }
+
+      /* ================= CAM 2B: WEST HALL CORNER ================= */
+      case '2B': {
+        if (pipHere) {
+          return (
+            <img
+              key="2B-pip"
+              src={GAME_ASSETS.sceneWestHallPip}
+              alt="Pip cerca de la puerta izquierda"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover object-[50%_40%] scale-[1.85]"
+              style={{ filter: 'contrast(1.22) brightness(1.04)' }}
+            />
+          );
+        }
+        return (
+          <div className="relative w-full h-full">
+            <img
+              key="2B-empty"
+              src={GAME_ASSETS.camHallCorner}
+              alt="Esquina Oeste"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover object-center"
+            />
+            {/* Iconic West Corner Poster (swaps to real Golden Bruno horror face on rare event!) */}
+            <div
+              className={`absolute left-[11%] top-[20%] w-[18%] max-w-[190px] aspect-[3/4] border-2 p-1.5 shadow-[0_18px_40px_rgba(0,0,0,0.92)] -rotate-1 flex flex-col items-center justify-center ${
+                goldenPoster
+                  ? 'bg-[#090806] border-[#a8893a] shadow-[0_0_28px_rgba(220,175,65,0.45)]'
+                  : 'bg-[#161412] border-[#4d463c]'
+              }`}
+            >
+              <img
+                src={goldenPoster ? GAME_ASSETS.jumpscareGoldenBruno : GAME_ASSETS.bruno}
+                alt={goldenPoster ? 'Póster de Bruno Dorado' : 'Póster de Bruno'}
+                referrerPolicy="no-referrer"
+                draggable={false}
+                className="w-full h-[85%] object-cover object-top"
+                style={{
+                  filter: goldenPoster
+                    ? 'contrast(1.35) brightness(1.12)'
+                    : 'grayscale(0.55) contrast(1.12)',
+                }}
+              />
+              <span
+                className={`font-crt text-sm sm:text-lg tracking-widest mt-0.5 ${
+                  goldenPoster ? 'text-amber-200 animate-light-flicker' : 'text-neutral-200'
+                }`}
+              >
+                {goldenPoster ? '¡SOY YO!' : 'CELEBRA'}
+              </span>
+            </div>
+          </div>
+        );
+      }
+
+      /* ================= CAM 3: SUPPLY CLOSET ================= */
+      case '3':
+        return (
+          <div className="relative w-full h-full overflow-hidden bg-black">
+            {/* Crop tightly past top-left baked label while keeping shelves, brooms, mop bucket & breaker box */}
+            <img
+              key="3-closet"
+              src={GAME_ASSETS.camSupplyCloset}
+              alt="Cuarto de Suministros"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover origin-[92%_76%] scale-[1.32]"
+            />
+            {pipHere && (
+              <div className="absolute bottom-[-4%] left-[22%] w-[52%] h-[94%] flex items-end justify-center pointer-events-none">
+                <AnimatronicFigure
+                  id="pip"
+                  alt="Pip escondido en el Cuarto de Suministros"
+                  mood="hallWarm"
+                  depth="mid"
+                  twitch
+                  eyeGlint
+                  className="w-full h-full opacity-90"
+                />
+              </div>
+            )}
+          </div>
+        );
+
+      /* ================= CAM 4A: EAST HALLWAY ================= */
+      case '4A': {
+        if (margaHere) {
+          return (
+            <img
+              key="4A-marga"
+              src={GAME_ASSETS.sceneEastHallMarga}
+              alt="Marga en el Pasillo Este"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover object-center"
+            />
+          );
+        }
+        if (brunoHere) {
+          return (
+            <img
+              key="4A-bruno"
+              src={GAME_ASSETS.sceneCornerBruno}
+              alt="Bruno en el Pasillo Este"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover object-center"
+              style={{ filter: 'brightness(0.72) contrast(1.28)' }}
+            />
+          );
+        }
+        return (
+          <img
+            key="4A-empty"
+            src={GAME_ASSETS.camEastHall}
+            alt="Pasillo Este"
+            decoding="sync"
+            loading="eager"
+            referrerPolicy="no-referrer"
+            draggable={false}
+            className="w-full h-full object-cover object-center"
+          />
+        );
+      }
+
+      /* ================= CAM 4B: EAST HALL CORNER ================= */
+      case '4B': {
+        if (brunoHere) {
+          return (
+            <img
+              key="4B-bruno"
+              src={GAME_ASSETS.sceneCornerBruno}
+              alt="Bruno frente a la cámara Este"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover object-center"
+            />
+          );
+        }
+        if (margaHere) {
+          return (
+            <img
+              key="4B-marga"
+              src={GAME_ASSETS.sceneEastHallMarga}
+              alt="Marga mirando a la cámara Este"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover object-[50%_38%] scale-[1.85]"
+              style={{ filter: 'contrast(1.25) brightness(1.02)' }}
+            />
+          );
+        }
+        return (
+          <img
+            key="4B-empty"
+            src={GAME_ASSETS.camEastCorner}
+            alt="Esquina Este con póster de reglas"
+            decoding="sync"
+            loading="eager"
+            referrerPolicy="no-referrer"
+            draggable={false}
+            className="w-full h-full object-cover object-center"
+          />
+        );
+      }
+
+      /* ================= CAM 5: PARTS & SERVICE ================= */
+      case '5':
+        return (
+          <div className="relative w-full h-full overflow-hidden bg-black">
+            <img
+              key="5-parts"
+              src={GAME_ASSETS.camPartsService}
+              alt="Partes y Servicios"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover object-center"
+            />
+            {pipHere && (
+              <div className="absolute bottom-[-2%] left-[26%] w-[48%] h-[90%] flex items-end justify-center pointer-events-none">
+                <AnimatronicFigure
+                  id="pip"
+                  alt="Pip acechando en Partes y Servicios"
+                  mood="hallCool"
+                  depth="mid"
+                  twitch
+                  eyeGlint
+                  className="w-full h-full opacity-90"
+                />
+              </div>
+            )}
+          </div>
+        );
+
+      /* ================= CAM 7: RESTROOMS ================= */
+      case '7': {
+        return (
+          <div className="relative w-full h-full overflow-hidden bg-black">
+            <img
+              key="7-restrooms"
+              src={GAME_ASSETS.camRestrooms}
+              alt="Pasillo de Baños"
+              decoding="sync"
+              loading="eager"
+              referrerPolicy="no-referrer"
+              draggable={false}
+              className="w-full h-full object-cover object-center"
+            />
+            {margaHere && (
+              <div className="absolute bottom-[4%] left-[27%] w-[36%] h-[82%] flex items-end justify-center pointer-events-none">
+                <AnimatronicFigure
+                  id="marga"
+                  alt="Marga en el pasillo de los baños"
+                  mood="hallCool"
+                  depth="mid"
+                  twitch
+                  eyeGlint
+                  className="w-full h-full opacity-92"
+                />
+              </div>
+            )}
+            {!margaHere && brunoHere && (
+              <div className="absolute bottom-[6%] left-[31%] w-[30%] h-[74%] flex items-end justify-center pointer-events-none">
+                <AnimatronicFigure
+                  id="bruno"
+                  alt="Bruno oculto junto a los baños"
+                  mood="hallCool"
+                  depth="far"
+                  eyeGlint
+                  className="w-full h-full opacity-82"
+                />
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-30 bg-black overflow-hidden animate-tablet-up">
+      {/* Camera Feed Viewport */}
+      <div className="relative w-full h-full overflow-hidden">
+        {camInfo.audioOnly ? (
+          /* CAM 6 - Kitchen (Audio Only with live equalizer bars!) */
+          <div className="w-full h-full flex flex-col items-center justify-center bg-[#060708] text-center px-6">
+            <div className="border-2 border-white/25 bg-black/70 px-10 py-8 shadow-[0_0_60px_rgba(0,0,0,0.95)]">
+              <p className="font-crt text-5xl sm:text-6xl tracking-widest text-white/95">
+                - SOLO AUDIO -
+              </p>
+              <p className="font-crt text-2xl sm:text-3xl tracking-wider text-neutral-400 mt-2">
+                VIDEO DESHABILITADO
+              </p>
+
+              {(margaHere || brunoHere) && (
+                <div className="mt-7 flex flex-col items-center gap-4">
+                  <div className="flex items-end gap-1.5 h-10" aria-hidden="true">
+                    {[0, 0.12, 0.25, 0.08, 0.3, 0.15, 0.22, 0.05].map((delay, i) => (
+                      <span
+                        key={i}
+                        className="w-2.5 h-full bg-amber-300/80 animate-audio-bar"
+                        style={{ animationDelay: `${delay}s` }}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2.5 text-amber-200/90 font-crt text-2xl sm:text-3xl tracking-wider">
+                    <Volume2 className="w-6 h-6" aria-hidden="true" />
+                    <span>
+                      {margaHere ? 'Ruido de ollas y platos...' : 'Risa grave distante...'}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* True 3D Pre-Rendered CCTV Frame with subtle horizontal sweep */
+          <div
+            className="relative w-full h-full bg-black animate-cam-sweep"
+            style={{
+              filter: interferenceBurst
+                ? 'grayscale(0.9) contrast(1.65) brightness(0.75)'
+                : 'grayscale(0.24) contrast(1.12) brightness(1.04)',
+            }}
+          >
+            {renderCameraFrame()}
+
+            {/* Overhead security lens vignette */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  'radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0,0.62) 100%)',
+              }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Subtle fine analog static BELOW the minimap, border frame, and HUD */}
+      <StaticNoiseCanvas
+        opacity={interferenceBurst ? 0.36 : 0.09}
+        intensity={interferenceBurst ? 1.15 : 0.85}
+        className="z-20"
+      />
+
+      {/* Rugged CCTV Tablet Inner Frame */}
+      <div className="pointer-events-none fixed inset-2.5 sm:inset-4 border-[2px] border-white/75 z-30 shadow-[inset_0_0_46px_rgba(0,0,0,0.7)]">
+        {/* Blinking REC Indicator (real live CCTV state) */}
+        <div className="absolute top-4 left-5 flex items-center gap-3">
+          <span className="w-5 h-5 rounded-full bg-red-600 shadow-[0_0_14px_rgba(220,38,38,0.95)] animate-rec-blink" />
+          <span className="font-crt text-2xl sm:text-3xl tracking-widest text-white/95 drop-shadow">
+            REC
+          </span>
+        </div>
+      </div>
+
+      {/* Minimap & Room Title stacked cleanly in one flex column so they never overlap */}
+      <div className="fixed bottom-[72px] sm:bottom-[74px] right-4 sm:right-8 z-40 flex flex-col items-end gap-1.5 pointer-events-none">
+        <p className="font-crt text-2xl sm:text-3xl tracking-widest text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.98)] pr-1">
+          {camInfo.code} · {camInfo.name}
+        </p>
+
+        <div
+          className="relative w-[248px] sm:w-[325px] aspect-[1.22/1] pointer-events-auto"
+          aria-label="Mapa de cámaras de seguridad"
+        >
+          {/* Floorplan outline */}
+          <svg
+            viewBox="0 0 100 100"
+            className="absolute inset-0 w-full h-full pointer-events-none opacity-90 drop-shadow-[0_4px_10px_rgba(0,0,0,0.95)]"
+            aria-hidden="true"
+          >
+            <path
+              d="M22 10 L74 10 L74 62 L58 62 L58 92 L40 92 L40 62 L22 62 Z"
+              fill="rgba(5,6,8,0.74)"
+              stroke="rgba(255,255,255,0.78)"
+              strokeWidth="1.25"
+            />
+            <line x1="36" y1="62" x2="36" y2="85" stroke="rgba(255,255,255,0.55)" strokeWidth="1.1" />
+            <line x1="60" y1="62" x2="60" y2="85" stroke="rgba(255,255,255,0.55)" strokeWidth="1.1" />
+            <rect
+              x="40"
+              y="84"
+              width="16"
+              height="10"
+              fill="rgba(255,255,255,0.16)"
+              stroke="rgba(255,255,255,0.9)"
+              strokeWidth="1.25"
+            />
+            <text
+              x="48"
+              y="91"
+              textAnchor="middle"
+              fill="white"
+              fontSize="4.6"
+              fontFamily="IBM Plex Mono, monospace"
+              fontWeight="700"
+            >
+              TÚ
+            </text>
+          </svg>
+
+          {/* Tactile Camera Selector Buttons (razor-sharp ABOVE static noise!) */}
+          {CAMERAS.map((cam) => {
+            const isSelected = activeCam === cam.id;
+            return (
+              <button
+                key={cam.id}
+                type="button"
+                onClick={() => onSelectCam(cam.id)}
+                aria-pressed={isSelected}
+                title={cam.name}
+                style={{
+                  left: `${cam.mapX}%`,
+                  top: `${cam.mapY}%`,
+                  width: `${cam.mapW}%`,
+                  height: `${cam.mapH + 1.5}%`,
+                }}
+                className={`absolute flex flex-col items-center justify-center rounded-[2px] border-2 font-mono text-[10px] sm:text-[11px] font-bold leading-[1.02] transition-colors duration-75 touch-manipulation cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-white shadow-[0_3px_10px_rgba(0,0,0,0.9)] ${
+                  isSelected
+                    ? 'bg-gradient-to-b from-[#96e33d] to-[#569419] border-white text-black shadow-[0_0_16px_rgba(130,210,48,0.9)]'
+                    : 'bg-gradient-to-b from-[#3d444b] to-[#1e2226] border-white/85 text-white hover:from-[#566069] hover:to-[#2f353c]'
+                }`}
+              >
+                <span>CAM</span>
+                <span>{cam.id}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Moving horizontal VHS interference bar */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed left-0 right-0 h-14 bg-gradient-to-b from-transparent via-white/8 to-transparent animate-crt-bar z-20"
+      />
+    </div>
+  );
+}

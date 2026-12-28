@@ -1,0 +1,6 @@
+{
+  "name": "Cinco Noches con Bruno",
+  "description": "Juego de terror y supervivencia en la oficina de vigilancia del Palacio de Bruno. Sobrevive cinco noches vigilando las cámaras, cerrando las puertas y administrando la energía.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
