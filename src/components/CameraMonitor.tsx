@@ -1,7 +1,16 @@
+import { useEffect, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import { GAME_ASSETS } from '../game/assets';
 import { CAMERAS, CAMERA_MAP, CameraId, LocationId } from '../game/types';
 import { StaticNoiseCanvas } from './StaticNoiseCanvas';
+
+const ROCCO_SPRINT_FRAMES = [
+  { src: GAME_ASSETS.roccoRunFar, endMs: 380 },
+  { src: GAME_ASSETS.roccoRunMidStep, endMs: 760 },
+  { src: GAME_ASSETS.sceneWestRoccoSprint, endMs: 1180 },
+  { src: GAME_ASSETS.roccoRunMidAlt, endMs: 1620 },
+  { src: GAME_ASSETS.roccoRunClose, endMs: 2400 },
+] as const;
 
 interface CameraMonitorProps {
   activeCam: CameraId;
@@ -11,6 +20,7 @@ interface CameraMonitorProps {
   margaLoc: LocationId;
   roccoStage: number; // 0 = closed, 1 = peeking, 2 = leaning, 3 = gone
   roccoSprinting: boolean;
+  roccoSprintStartedAt: number | null;
   goldenPoster: boolean;
   interferenceBurst: boolean;
 }
@@ -28,10 +38,38 @@ export function CameraMonitor({
   margaLoc,
   roccoStage,
   roccoSprinting,
+  roccoSprintStartedAt,
   goldenPoster,
   interferenceBurst,
 }: CameraMonitorProps) {
   const camInfo = CAMERA_MAP[activeCam];
+  const [roccoFrameIdx, setRoccoFrameIdx] = useState(0);
+
+  // Sync Rocco's 5 running stride frames directly to sprint start timestamp
+  useEffect(() => {
+    if (!roccoSprinting || roccoSprintStartedAt === null) {
+      setRoccoFrameIdx(0);
+      return;
+    }
+
+    let rafId = 0;
+    const tick = () => {
+      const elapsed = Math.max(0, Date.now() - roccoSprintStartedAt);
+      let nextIdx = ROCCO_SPRINT_FRAMES.length - 1;
+      for (let i = 0; i < ROCCO_SPRINT_FRAMES.length; i++) {
+        if (elapsed < ROCCO_SPRINT_FRAMES[i].endMs) {
+          nextIdx = i;
+          break;
+        }
+      }
+      setRoccoFrameIdx((prev) => (prev === nextIdx ? prev : nextIdx));
+      if (elapsed < 2450) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+    tick();
+    return () => window.cancelAnimationFrame(rafId);
+  }, [roccoSprinting, roccoSprintStartedAt]);
 
   const brunoHere = brunoLoc === activeCam;
   const pipHere = pipLoc === activeCam;
@@ -248,17 +286,73 @@ export function CameraMonitor({
       /* ================= CAM 2A: WEST HALLWAY ================= */
       case '2A': {
         if (roccoSprinting) {
+          const isClose = roccoFrameIdx >= 3;
+          const activeSprintSrc = ROCCO_SPRINT_FRAMES[roccoFrameIdx].src;
           return (
-            <div className="relative w-full h-full overflow-hidden bg-black">
-              <img
-                key="2A-rocco"
-                src={GAME_ASSETS.sceneWestRoccoSprint}
-                alt="Pasillo Oeste - ¡Rocco corriendo hacia la oficina!"
-                decoding="sync"
-                loading="eager"
-                referrerPolicy="no-referrer"
-                draggable={false}
-                className="w-full h-full object-cover object-center animate-rocco-sprint"
+            <div className="relative w-full h-full overflow-hidden bg-black animate-rocco-cam-shake">
+              <div className="relative w-full h-full animate-rocco-sprint-zoom">
+                {/* Stacked zero-flicker pre-decoded frames switched instantaneously by opacity */}
+                {ROCCO_SPRINT_FRAMES.map((frame, idx) => (
+                  <img
+                    key={`2A-rocco-${idx}`}
+                    src={frame.src}
+                    alt={idx === roccoFrameIdx ? 'Pasillo Oeste - ¡Rocco corriendo hacia la oficina!' : ''}
+                    aria-hidden={idx !== roccoFrameIdx}
+                    decoding="sync"
+                    loading="eager"
+                    referrerPolicy="no-referrer"
+                    draggable={false}
+                    className={`absolute inset-0 w-full h-full object-cover object-center ${
+                      idx === roccoFrameIdx ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                    }`}
+                    style={{
+                      filter:
+                        idx >= 4
+                          ? 'contrast(1.34) brightness(1.16) saturate(1.18)'
+                          : idx >= 3
+                            ? 'contrast(1.22) brightness(1.1)'
+                            : 'contrast(1.12) brightness(1.04)',
+                    }}
+                  />
+                ))}
+
+                {/* Chromatic ghost slice on close charge for intense speed & lens distortion */}
+                {isClose && (
+                  <img
+                    src={activeSprintSrc}
+                    alt=""
+                    aria-hidden="true"
+                    decoding="sync"
+                    loading="eager"
+                    referrerPolicy="no-referrer"
+                    draggable={false}
+                    className="absolute inset-0 w-full h-full object-cover object-center mix-blend-screen opacity-35 pointer-events-none animate-rocco-tear"
+                    style={{
+                      filter: 'sepia(1) saturate(3) hue-rotate(-32deg) brightness(1.25)',
+                    }}
+                  />
+                )}
+              </div>
+
+              {/* Overhead buzzing fluorescent corridor strobe */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none animate-rocco-strobe mix-blend-screen"
+                style={{
+                  background:
+                    'radial-gradient(ellipse 65% 45% at 50% 8%, rgba(255,248,220,0.85), rgba(0,0,0,0) 70%)',
+                }}
+              />
+
+              {/* Subtle escalating danger tunnel vignette */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  background: isClose
+                    ? 'radial-gradient(ellipse at center, transparent 42%, rgba(90,10,5,0.48) 100%)'
+                    : 'radial-gradient(ellipse at center, transparent 52%, rgba(0,0,0,0.5) 100%)',
+                }}
               />
             </div>
           );

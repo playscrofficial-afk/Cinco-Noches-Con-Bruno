@@ -61,6 +61,7 @@ export default function App() {
   const [margaLoc, setMargaLoc] = useState<LocationId>('1A');
   const [roccoStage, setRoccoStage] = useState(0); // 0..3
   const [roccoSprinting, setRoccoSprinting] = useState(false);
+  const [roccoSprintStartedAt, setRoccoSprintStartedAt] = useState<number | null>(null);
   const [goldenPoster, setGoldenPoster] = useState(false);
   const [goldenInOffice, setGoldenInOffice] = useState(false);
 
@@ -255,6 +256,7 @@ export default function App() {
     setMargaLoc('1A');
     setRoccoStage(0);
     setRoccoSprinting(false);
+    setRoccoSprintStartedAt(null);
     setGoldenPoster(false);
     setGoldenInOffice(false);
     setPowerOutEyesVisible(false);
@@ -292,6 +294,8 @@ export default function App() {
     setCameraOpen(false);
     setLeftLightOn(false);
     setRightLightOn(false);
+    setRoccoSprinting(false);
+    setRoccoSprintStartedAt(null);
     setPhase('TITLE_MENU');
   }, [clearPendingTimeouts]);
 
@@ -372,8 +376,9 @@ export default function App() {
   const launchRoccoSprint = useCallback(() => {
     if (stateRef.current.roccoSprinting) return;
     setRoccoSprinting(true);
+    setRoccoSprintStartedAt(Date.now());
     timersRef.current.roccoSprintTimer = 0;
-    soundEngine.playFootsteps(8, true);
+    soundEngine.playRoccoSprintFootsteps(2.4);
 
     scheduleTimeout(() => {
       if (stateRef.current.phase !== 'PLAYING') return;
@@ -384,6 +389,7 @@ export default function App() {
         timersRef.current.roccoBangCount += 1;
         setPower((p) => Math.max(0, p - drain));
         setRoccoSprinting(false);
+        setRoccoSprintStartedAt(null);
         setRoccoStage(Math.random() < 0.5 ? 0 : 1);
       } else {
         triggerJumpscare('rocco');
@@ -849,6 +855,7 @@ export default function App() {
               margaLoc={margaLoc}
               roccoStage={roccoStage}
               roccoSprinting={roccoSprinting}
+              roccoSprintStartedAt={roccoSprintStartedAt}
               goldenPoster={goldenPoster}
               interferenceBurst={interferenceBurst}
             />

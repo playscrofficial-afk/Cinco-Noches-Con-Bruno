@@ -300,6 +300,51 @@ class SoundEngine {
     }
   }
 
+  public playRoccoSprintFootsteps(durationSec = 2.4): void {
+    const ready = this.ensureReady();
+    if (!ready) return;
+    const { ctx, out } = ready;
+    const steps = 9;
+    const stepInterval = (durationSec - 0.15) / steps;
+
+    for (let i = 0; i < steps; i++) {
+      const progress = i / (steps - 1);
+      const t = ctx.currentTime + i * stepInterval;
+      // Alternating heavy stride slight pitch variation + crescendo as Rocco nears the left door
+      const isRight = i % 2 === 0;
+      const vol = 0.14 + Math.pow(progress, 1.35) * 0.56;
+
+      // Deep tile-pounding bass thud
+      const thud = ctx.createOscillator();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(isRight ? 116 : 104, t);
+      thud.frequency.exponentialRampToValueAtTime(26, t + 0.14);
+      const thudGain = ctx.createGain();
+      thudGain.gain.setValueAtTime(vol, t);
+      thudGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      thud.connect(thudGain).connect(out);
+      thud.start(t);
+      thud.stop(t + 0.17);
+
+      // Metallic endo-foot clank / hook rattle rising sharply as he gets close
+      if (this.noiseBuffer) {
+        const clank = ctx.createBufferSource();
+        clank.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 2.2;
+        bp.frequency.setValueAtTime(isRight ? 620 : 880, t);
+        bp.frequency.exponentialRampToValueAtTime(240, t + 0.1);
+        const cg = ctx.createGain();
+        cg.gain.setValueAtTime(vol * 0.58, t);
+        cg.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        clank.connect(bp).connect(cg).connect(out);
+        clank.start(t);
+        clank.stop(t + 0.13);
+      }
+    }
+  }
+
   public playBrunoLaugh(): void {
     const ready = this.ensureReady();
     if (!ready) return;
