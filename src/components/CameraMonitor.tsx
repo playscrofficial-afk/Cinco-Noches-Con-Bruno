@@ -185,7 +185,7 @@ export function CameraMonitor({
             <div
               className="relative shrink-0"
               style={{
-                width: 'max(100%, calc(100vh * 16 / 9))',
+                width: 'max(100%, calc(100dvh * 16 / 9))',
                 aspectRatio: '16 / 9',
               }}
             >
@@ -408,7 +408,7 @@ export function CameraMonitor({
                 }}
               />
               <span
-                className={`font-crt text-sm sm:text-lg tracking-widest mt-0.5 ${
+                className={`font-crt text-[10px] sm:text-lg tracking-wider sm:tracking-widest leading-none mt-0.5 ${
                   goldenPoster ? 'text-amber-200 animate-light-flicker' : 'text-neutral-200'
                 }`}
               >
@@ -570,32 +570,32 @@ export function CameraMonitor({
 
   return (
     <div className="fixed inset-0 z-30 bg-black overflow-hidden animate-tablet-up">
-      {/* Camera Feed Viewport */}
+      {/* Camera Feed Viewport: pure edge-to-edge fullscreen horizontal CCTV */}
       <div className="relative w-full h-full overflow-hidden">
         {camInfo.audioOnly ? (
           /* CAM 6 - Kitchen (Audio Only with live equalizer bars!) */
           <div className="w-full h-full flex flex-col items-center justify-center bg-[#060708] text-center px-6">
-            <div className="border-2 border-white/25 bg-black/70 px-10 py-8 shadow-[0_0_60px_rgba(0,0,0,0.95)]">
-              <p className="font-crt text-5xl sm:text-6xl tracking-widest text-white/95">
+            <div className="border-2 border-white/25 bg-black/70 px-8 py-6 sm:px-10 sm:py-8 shadow-[0_0_60px_rgba(0,0,0,0.95)]">
+              <p className="font-crt text-4xl sm:text-6xl tracking-widest text-white/95">
                 - SOLO AUDIO -
               </p>
-              <p className="font-crt text-2xl sm:text-3xl tracking-wider text-neutral-400 mt-2">
+              <p className="font-crt text-xl sm:text-3xl tracking-wider text-neutral-400 mt-1.5 sm:mt-2">
                 VIDEO DESHABILITADO
               </p>
 
               {(margaHere || brunoHere) && (
-                <div className="mt-7 flex flex-col items-center gap-4">
-                  <div className="flex items-end gap-1.5 h-10" aria-hidden="true">
+                <div className="mt-5 sm:mt-7 flex flex-col items-center gap-3 sm:gap-4">
+                  <div className="flex items-end gap-1.5 h-8 sm:h-10" aria-hidden="true">
                     {[0, 0.12, 0.25, 0.08, 0.3, 0.15, 0.22, 0.05].map((delay, i) => (
                       <span
                         key={i}
-                        className="w-2.5 h-full bg-amber-300/80 animate-audio-bar"
+                        className="w-2 sm:w-2.5 h-full bg-amber-300/80 animate-audio-bar"
                         style={{ animationDelay: `${delay}s` }}
                       />
                     ))}
                   </div>
-                  <div className="flex items-center gap-2.5 text-amber-200/90 font-crt text-2xl sm:text-3xl tracking-wider">
-                    <Volume2 className="w-6 h-6" aria-hidden="true" />
+                  <div className="flex items-center gap-2 text-amber-200/90 font-crt text-xl sm:text-3xl tracking-wider">
+                    <Volume2 className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true" />
                     <span>
                       {margaHere ? 'Ruido de ollas y platos...' : 'Risa grave distante...'}
                     </span>
@@ -637,24 +637,24 @@ export function CameraMonitor({
       />
 
       {/* Rugged CCTV Tablet Inner Frame */}
-      <div className="pointer-events-none fixed inset-2.5 sm:inset-4 border-[2px] border-white/75 z-30 shadow-[inset_0_0_46px_rgba(0,0,0,0.7)]">
+      <div className="pointer-events-none fixed inset-2 sm:inset-4 border-[2px] border-white/75 z-30 shadow-[inset_0_0_46px_rgba(0,0,0,0.7)]">
         {/* Blinking REC Indicator (real live CCTV state) */}
-        <div className="absolute top-4 left-5 flex items-center gap-3">
-          <span className="w-5 h-5 rounded-full bg-red-600 shadow-[0_0_14px_rgba(220,38,38,0.95)] animate-rec-blink" />
+        <div className="absolute top-3 left-4 sm:top-4 sm:left-5 flex items-center gap-2.5 sm:gap-3">
+          <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-red-600 shadow-[0_0_14px_rgba(220,38,38,0.95)] animate-rec-blink" />
           <span className="font-crt text-2xl sm:text-3xl tracking-widest text-white/95 drop-shadow">
             REC
           </span>
         </div>
       </div>
 
-      {/* Minimap & Room Title stacked cleanly in one flex column so they never overlap */}
-      <div className="fixed bottom-[72px] sm:bottom-[74px] right-4 sm:right-8 z-40 flex flex-col items-end gap-1.5 pointer-events-none">
-        <p className="font-crt text-2xl sm:text-3xl tracking-widest text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.98)] pr-1">
+      {/* Minimap & Room Title cleanly docked bottom-right */}
+      <div className="fixed bottom-[max(60px,calc(54px+env(safe-area-inset-bottom)))] sm:bottom-[74px] [@media(max-height:460px)]:bottom-[max(56px,calc(48px+env(safe-area-inset-bottom)))] right-[max(12px,env(safe-area-inset-right))] sm:right-8 z-40 flex flex-col items-end gap-1 sm:gap-1.5 pointer-events-none">
+        <p className="font-crt text-xl sm:text-3xl [@media(max-height:460px)]:text-lg tracking-widest text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.98)] pr-1">
           {camInfo.code} · {camInfo.name}
         </p>
 
         <div
-          className="relative w-[220px] sm:w-[325px] aspect-[1.22/1] pointer-events-auto"
+          className="relative w-[225px] sm:w-[325px] [@media(max-height:460px)]:w-[184px] aspect-[1.22/1] pointer-events-auto"
           aria-label="Mapa de cámaras de seguridad"
         >
           {/* Floorplan outline */}

@@ -189,12 +189,12 @@ export function Win6AMOverlay({
                   ? '¡Completaste la Noche Personalizada!'
                   : `¡Noche ${night} superada!`}
           </p>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
             {hasNextNight && (
               <button
                 type="button"
                 onClick={onContinue}
-                className="push-btn-3d relative px-7 py-3 bg-gradient-to-b from-white to-neutral-300 text-black font-crt text-3xl tracking-wider border border-white hover:brightness-105 cursor-pointer"
+                className="push-btn-3d relative px-6 sm:px-7 py-3 bg-gradient-to-b from-white to-neutral-300 text-black font-crt text-2xl sm:text-3xl tracking-wider border border-white hover:brightness-105 cursor-pointer touch-manipulation"
               >
                 Siguiente noche
               </button>
@@ -202,7 +202,7 @@ export function Win6AMOverlay({
             <button
               type="button"
               onClick={onMenu}
-              className="push-btn-3d relative px-7 py-3 bg-gradient-to-b from-[#3d4349] to-[#1f2326] border border-white/40 text-white font-crt text-3xl tracking-wider hover:brightness-115 cursor-pointer"
+              className="push-btn-3d relative px-6 sm:px-7 py-3 bg-gradient-to-b from-[#3d4349] to-[#1f2326] border border-white/40 text-white font-crt text-2xl sm:text-3xl tracking-wider hover:brightness-115 cursor-pointer touch-manipulation"
             >
               Menú principal
             </button>

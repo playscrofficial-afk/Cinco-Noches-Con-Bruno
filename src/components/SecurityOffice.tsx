@@ -156,7 +156,7 @@ function IndustrialSwitchPanel({
           <span className="font-mono text-[7.5px] sm:text-[8.5px] leading-none opacity-90">
             {jammed ? 'TRABADA' : doorClosed ? 'CERRADA' : 'ABIERTA'}
           </span>
-          <span className="absolute -bottom-2 right-1 text-[8px] font-mono bg-black/90 border border-white/25 px-1 text-neutral-300 leading-tight">
+          <span className="hidden sm:inline absolute -bottom-2 right-1 text-[8px] font-mono bg-black/90 border border-white/25 px-1 text-neutral-300 leading-tight">
             {doorKey}
           </span>
         </button>
@@ -181,7 +181,7 @@ function IndustrialSwitchPanel({
           <span className="font-mono text-[7.5px] sm:text-[8.5px] leading-none opacity-90">
             {jammed ? 'ERROR' : lightOn ? 'ON' : 'OFF'}
           </span>
-          <span className="absolute -bottom-2 right-1 text-[8px] font-mono bg-black/90 border border-white/25 px-1 text-neutral-300 leading-tight">
+          <span className="hidden sm:inline absolute -bottom-2 right-1 text-[8px] font-mono bg-black/90 border border-white/25 px-1 text-neutral-300 leading-tight">
             {lightKey}
           </span>
         </button>
@@ -380,13 +380,13 @@ export function SecurityOffice({
     prevRightDoor.current = rightDoorClosed;
   }, [leftDoorClosed, rightDoorClosed]);
 
-  // Smooth RAF camera panning mimicking FNaF 1 mouse-edge look
+  // Smooth RAF camera panning mimicking FNaF 1 mouse-edge look & responsive touch drag
   useEffect(() => {
     let raf = 0;
     const step = () => {
       const diff = targetPanRef.current - currentPanRef.current;
       if (Math.abs(diff) > 0.0005) {
-        currentPanRef.current += diff * 0.1;
+        currentPanRef.current += diff * 0.14;
         setPanX(currentPanRef.current);
       }
       raf = window.requestAnimationFrame(step);
@@ -398,6 +398,9 @@ export function SecurityOffice({
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (panDisabled) return;
+      if (typeof window !== 'undefined' && !window.matchMedia('(hover: hover)').matches) {
+        return;
+      }
       const ratio = e.clientX / Math.max(1, window.innerWidth);
       if (ratio < 0.34) {
         targetPanRef.current = Math.max(0, (ratio / 0.34) * 0.25);
@@ -409,6 +412,36 @@ export function SecurityOffice({
     },
     [panDisabled],
   );
+
+  // Touch drag panning for phones & tablets
+  const touchStartXRef = useRef<number | null>(null);
+  const touchStartPanRef = useRef(0.5);
+
+  const handleTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (panDisabled || e.touches.length === 0) return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('button')) return;
+      touchStartXRef.current = e.touches[0].clientX;
+      touchStartPanRef.current = currentPanRef.current;
+    },
+    [panDisabled],
+  );
+
+  const handleTouchMove = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (panDisabled || touchStartXRef.current === null || e.touches.length === 0) return;
+      const dx = e.touches[0].clientX - touchStartXRef.current;
+      const dragRange = Math.max(220, window.innerWidth * 0.72);
+      const next = Math.min(1, Math.max(0, touchStartPanRef.current - dx / dragRange));
+      targetPanRef.current = next;
+    },
+    [panDisabled],
+  );
+
+  const handleTouchEnd = useCallback(() => {
+    touchStartXRef.current = null;
+  }, []);
 
   const honkTimerRef = useRef<number | null>(null);
 
@@ -435,21 +468,30 @@ export function SecurityOffice({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [maxPanPx, setMaxPanPx] = useState(0);
 
-  // Measure overflow width with ResizeObserver so panoramic panning never reveals black borders
+  // Measure overflow width with ResizeObserver & orientationchange so panoramic panning never reveals black borders
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
+    let orientTimer: number | null = null;
     const updateBounds = () => {
       const stageW = el.getBoundingClientRect().width;
       setMaxPanPx(Math.max(0, stageW - window.innerWidth));
+    };
+    const onOrient = () => {
+      updateBounds();
+      if (orientTimer !== null) window.clearTimeout(orientTimer);
+      orientTimer = window.setTimeout(updateBounds, 180);
     };
     updateBounds();
     const ro = new ResizeObserver(updateBounds);
     ro.observe(el);
     window.addEventListener('resize', updateBounds);
+    window.addEventListener('orientationchange', onOrient);
     return () => {
+      if (orientTimer !== null) window.clearTimeout(orientTimer);
       ro.disconnect();
       window.removeEventListener('resize', updateBounds);
+      window.removeEventListener('orientationchange', onOrient);
     };
   }, []);
 
@@ -459,10 +501,14 @@ export function SecurityOffice({
 
   return (
     <div
-      className={`relative w-full h-full overflow-hidden bg-black select-none ${
+      className={`relative w-full h-full overflow-hidden bg-black select-none touch-none ${
         impactShake ? 'animate-door-impact' : ''
       }`}
       onMouseMove={handleMouseMove}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchEnd}
     >
       {/* Subtle touch/hover edge look zones */}
       {!panDisabled && (
@@ -474,11 +520,13 @@ export function SecurityOffice({
               targetPanRef.current = 0;
             }}
             onMouseEnter={() => {
-              targetPanRef.current = 0;
+              if (window.matchMedia('(hover: hover)').matches) {
+                targetPanRef.current = 0;
+              }
             }}
-            className="fixed left-0 top-1/4 bottom-24 w-14 z-20 opacity-20 hover:opacity-70 focus-visible:opacity-90 transition-opacity flex items-center justify-center bg-gradient-to-r from-black/75 to-transparent cursor-pointer"
+            className="fixed left-0 top-[26%] bottom-[92px] sm:top-1/4 sm:bottom-24 w-12 sm:w-14 z-20 opacity-55 sm:opacity-20 hover:opacity-75 active:opacity-95 focus-visible:opacity-90 transition-opacity flex items-center justify-center bg-gradient-to-r from-black/75 to-transparent cursor-pointer touch-manipulation"
           >
-            <span className="text-white font-mono text-3xl">&lsaquo;</span>
+            <span className="text-white font-mono text-3xl drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">&lsaquo;</span>
           </button>
           <button
             type="button"
@@ -487,11 +535,13 @@ export function SecurityOffice({
               targetPanRef.current = 1;
             }}
             onMouseEnter={() => {
-              targetPanRef.current = 1;
+              if (window.matchMedia('(hover: hover)').matches) {
+                targetPanRef.current = 1;
+              }
             }}
-            className="fixed right-0 top-1/4 bottom-24 w-14 z-20 opacity-20 hover:opacity-70 focus-visible:opacity-90 transition-opacity flex items-center justify-center bg-gradient-to-l from-black/75 to-transparent cursor-pointer"
+            className="fixed right-0 top-[26%] bottom-[92px] sm:top-1/4 sm:bottom-24 w-12 sm:w-14 z-20 opacity-55 sm:opacity-20 hover:opacity-75 active:opacity-95 focus-visible:opacity-90 transition-opacity flex items-center justify-center bg-gradient-to-l from-black/75 to-transparent cursor-pointer touch-manipulation"
           >
-            <span className="text-white font-mono text-3xl">&rsaquo;</span>
+            <span className="text-white font-mono text-3xl drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">&rsaquo;</span>
           </button>
         </>
       )}
@@ -501,9 +551,9 @@ export function SecurityOffice({
         ref={stageRef}
         className="absolute top-1/2 left-0 will-change-transform"
         style={{
-          width: 'max(126vw, calc(100vh * 16 / 9))',
+          width: 'max(126vw, calc(100dvh * 16 / 9))',
           aspectRatio: '16 / 9',
-          minHeight: '100vh',
+          minHeight: '100dvh',
           transform: `translate3d(${-(panX * maxPanPx)}px, -50%, 0)`,
         }}
       >

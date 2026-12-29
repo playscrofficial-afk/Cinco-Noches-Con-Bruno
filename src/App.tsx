@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Video, Volume2, VolumeX } from 'lucide-react';
+import { Maximize, Minimize, Video, Volume2, VolumeX } from 'lucide-react';
 import { CameraMonitor } from './components/CameraMonitor';
 import {
   GameOverOverlay,
@@ -7,10 +7,16 @@ import {
   NightIntroOverlay,
   Win6AMOverlay,
 } from './components/GameOverlays';
+import { RotateToLandscapeOverlay } from './components/RotateToLandscapeOverlay';
 import { SecurityOffice } from './components/SecurityOffice';
 import { TitleScreen } from './components/TitleScreen';
 import { preloadGameAssets } from './game/assets';
 import { soundEngine } from './game/audio';
+import {
+  enterFullscreenAndLandscape,
+  isFullscreenActive,
+  toggleFullscreen,
+} from './game/fullscreen';
 import {
   AILevels,
   AnimatronicId,
@@ -34,6 +40,7 @@ export default function App() {
   const [phase, setPhase] = useState<GamePhase>('TITLE_MENU');
   const [save, setSave] = useState<SaveProgress>(() => loadSaveProgress());
   const [muted, setMuted] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [night, setNight] = useState(1);
   const [baseAI, setBaseAI] = useState<AILevels>(NIGHT_PRESETS[1]);
@@ -124,6 +131,7 @@ export default function App() {
     roccoAccum: 0,
     roccoLockUntil: 0, // seconds remaining before Rocco can move after camera closes
     roccoSprintTimer: 0, // counts down when Rocco has left cove (auto-triggers sprint)
+    roccoSprintActive: false, // sync guard preventing same-tick double sprint audio/timeouts
     roccoBangCount: 0,
     doorWaitPip: 0,
     doorWaitMarga: 0,
@@ -158,8 +166,20 @@ export default function App() {
 
   useEffect(() => {
     preloadGameAssets();
-    return clearPendingTimeouts;
+    const syncFs = () => setIsFullscreen(isFullscreenActive());
+    syncFs();
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFs);
+      document.removeEventListener('webkitfullscreenchange', syncFs);
+      clearPendingTimeouts();
+    };
   }, [clearPendingTimeouts]);
+
+  const handleToggleFullscreen = useCallback(() => {
+    void toggleFullscreen().then((active) => setIsFullscreen(active));
+  }, []);
 
   const triggerInterference = useCallback(() => {
     if (interferenceTimerRef.current !== null) {
@@ -235,6 +255,12 @@ export default function App() {
   const startNight = useCallback((targetNight: number, customAI?: AILevels) => {
     clearPendingTimeouts();
     soundEngine.unlock();
+    if (
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 900)
+    ) {
+      void enterFullscreenAndLandscape();
+    }
     soundEngine.stopMusicBox();
     soundEngine.stopOfficeAmbience();
     soundEngine.setLightBuzz(false);
@@ -268,6 +294,7 @@ export default function App() {
       roccoAccum: 0,
       roccoLockUntil: 0,
       roccoSprintTimer: 0,
+      roccoSprintActive: false,
       roccoBangCount: 0,
       doorWaitPip: 0,
       doorWaitMarga: 0,
@@ -296,6 +323,7 @@ export default function App() {
     setRightLightOn(false);
     setRoccoSprinting(false);
     setRoccoSprintStartedAt(null);
+    timersRef.current.roccoSprintActive = false;
     setPhase('TITLE_MENU');
   }, [clearPendingTimeouts]);
 
@@ -374,13 +402,15 @@ export default function App() {
   }, []);
 
   const launchRoccoSprint = useCallback(() => {
-    if (stateRef.current.roccoSprinting) return;
+    if (timersRef.current.roccoSprintActive || stateRef.current.roccoSprinting) return;
+    timersRef.current.roccoSprintActive = true;
     setRoccoSprinting(true);
     setRoccoSprintStartedAt(Date.now());
     timersRef.current.roccoSprintTimer = 0;
     soundEngine.playRoccoSprintFootsteps(2.4);
 
     scheduleTimeout(() => {
+      timersRef.current.roccoSprintActive = false;
       if (stateRef.current.phase !== 'PLAYING') return;
       if (stateRef.current.leftDoorClosed) {
         // Blocked! Bang on door & drain extra power (FNaF 1 exact penalty: 1, 6, 11, 16%)
@@ -569,6 +599,9 @@ export default function App() {
         setRightLightOn(false);
         setCameraOpen(false);
         setGoldenInOffice(false);
+        setRoccoSprinting(false);
+        setRoccoSprintStartedAt(null);
+        timersRef.current.roccoSprintActive = false;
         setPhase('POWER_OUT');
         soundEngine.playPowerDown();
         return;
@@ -810,13 +843,18 @@ export default function App() {
   const hourLabel = displayHour === 0 ? '12 AM' : `${displayHour} AM`;
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-black text-white select-none">
+    <main
+      className="relative w-screen h-[100dvh] overflow-hidden bg-black text-white select-none"
+      onTouchStart={() => soundEngine.unlock()}
+    >
       {/* ========== TITLE MENU ========== */}
       {phase === 'TITLE_MENU' && (
         <TitleScreen
           save={save}
           muted={muted}
+          isFullscreen={isFullscreen}
           onToggleMute={handleToggleMute}
+          onToggleFullscreen={handleToggleFullscreen}
           onStartNight={startNight}
         />
       )}
@@ -868,41 +906,55 @@ export default function App() {
           {phase === 'PLAYING' && (
             <>
               {/* Top-Right Clock & Night Number */}
-              <div className="fixed top-5 right-6 sm:top-6 sm:right-8 z-40 text-right pointer-events-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
-                <p className="font-crt text-5xl sm:text-6xl leading-none tabular-nums tracking-wider text-white">
+              <div className="fixed top-[max(10px,env(safe-area-inset-top))] right-[max(14px,env(safe-area-inset-right))] sm:top-6 sm:right-8 z-40 text-right pointer-events-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
+                <p className="font-crt text-4xl sm:text-6xl [@media(max-height:460px)]:text-4xl leading-none tabular-nums tracking-wider text-white">
                   {hourLabel}
                 </p>
-                <p className="font-crt text-2xl sm:text-3xl leading-none tracking-wide text-neutral-200 mt-1">
+                <p className="font-crt text-xl sm:text-3xl [@media(max-height:460px)]:text-lg leading-none tracking-wide text-neutral-200 mt-0.5 sm:mt-1">
                   {night === 7 ? 'Personalizada' : `Noche ${night}`}
                 </p>
               </div>
 
-              {/* Tactile Audio Toggle */}
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={muted ? 'Activar sonido' : 'Silenciar sonido'}
-                className={`push-btn-3d fixed top-5 z-40 flex items-center gap-1.5 font-mono text-xs text-white/85 bg-gradient-to-b from-[#33383e] to-[#191d20] hover:brightness-115 border border-white/30 px-3 py-1.5 cursor-pointer ${
-                  cameraOpen ? 'left-36 sm:left-40' : 'left-5'
+              {/* Tactile Audio & Fullscreen Controls Top-Left */}
+              <div
+                className={`fixed top-[max(12px,env(safe-area-inset-top))] sm:top-5 z-40 flex items-center gap-2 ${
+                  cameraOpen
+                    ? 'left-[max(106px,calc(96px+env(safe-area-inset-left)))] sm:left-40'
+                    : 'left-[max(12px,env(safe-area-inset-left))] sm:left-5'
                 }`}
               >
-                {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                <span className="hidden sm:inline">{muted ? 'Mudo' : 'Audio'}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={muted ? 'Activar sonido' : 'Silenciar sonido'}
+                  className="push-btn-3d relative flex items-center gap-1.5 font-mono text-xs text-white/85 bg-gradient-to-b from-[#33383e] to-[#191d20] hover:brightness-115 border border-white/30 p-2 sm:px-3 sm:py-1.5 cursor-pointer touch-manipulation"
+                >
+                  {muted ? <VolumeX className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <Volume2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
+                  <span className="hidden md:inline">{muted ? 'Mudo' : 'Audio'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleFullscreen}
+                  aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+                  className="push-btn-3d relative flex items-center gap-1.5 font-mono text-xs text-white/85 bg-gradient-to-b from-[#33383e] to-[#191d20] hover:brightness-115 border border-white/30 p-2 sm:px-3 sm:py-1.5 cursor-pointer touch-manipulation"
+                >
+                  {isFullscreen ? <Minimize className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <Maximize className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
+                </button>
+              </div>
 
               {/* Bottom-Left Power Percentage & Beveled Usage Bars */}
-              <div className="fixed bottom-5 left-6 sm:bottom-6 sm:left-8 z-40 pointer-events-none drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
-                <p className="font-crt text-3xl sm:text-4xl leading-none tabular-nums text-white">
+              <div className="fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(14px,env(safe-area-inset-left))] sm:bottom-6 sm:left-8 z-40 pointer-events-none drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                <p className="font-crt text-2xl sm:text-4xl [@media(max-height:460px)]:text-2xl leading-none tabular-nums text-white">
                   Energía:{' '}
                   <span className={power <= 15 ? 'text-red-400 animate-pulse' : 'text-white'}>
                     {Math.ceil(power)}%
                   </span>
                 </p>
-                <div className="flex items-center gap-2 mt-1.5">
-                  <span className="font-crt text-2xl sm:text-3xl leading-none text-white">
+                <div className="flex items-center gap-1.5 sm:gap-2 mt-1 sm:mt-1.5">
+                  <span className="font-crt text-lg sm:text-3xl [@media(max-height:460px)]:text-lg leading-none text-white">
                     Uso:
                   </span>
-                  <div className="flex items-center gap-1.5" aria-label={`Uso energético nivel ${usageBars}`}>
+                  <div className="flex items-center gap-1 sm:gap-1.5" aria-label={`Uso energético nivel ${usageBars}`}>
                     {[1, 2, 3, 4, 5].map((lvl) => {
                       const active = lvl <= usageBars;
                       const barStyle =
@@ -916,7 +968,7 @@ export default function App() {
                       return (
                         <span
                           key={lvl}
-                          className={`w-4 sm:w-[18px] h-6 sm:h-7 rounded-[2px] border border-white/40 transition-opacity ${
+                          className={`w-3 sm:w-[18px] h-4 sm:h-7 [@media(max-height:460px)]:w-3 [@media(max-height:460px)]:h-4 rounded-[2px] border border-white/40 transition-opacity ${
                             active ? barStyle : 'bg-white/10 opacity-25'
                           }`}
                         />
@@ -926,18 +978,18 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Rugged Tactile Beveled Camera Monitor Flip Bar */}
+              {/* Compact Tactile Camera Monitor Flip Bar */}
               <button
                 type="button"
                 onClick={toggleCamera}
                 aria-pressed={cameraOpen}
-                className="push-btn-3d fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 w-[52vw] max-w-[440px] h-12 sm:h-[52px] bg-gradient-to-b from-[#494f56]/92 via-[#2e3338]/92 to-[#1c2024]/95 hover:brightness-115 border-2 border-white/80 flex items-center justify-center gap-3 cursor-pointer backdrop-blur-[2px] focus-visible:outline-2 focus-visible:outline-white"
+                className="push-btn-3d fixed bottom-[max(10px,env(safe-area-inset-bottom))] sm:bottom-4 [@media(max-height:460px)]:bottom-[max(8px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[34vw] min-w-[190px] sm:w-[52vw] max-w-[440px] [@media(max-height:460px)]:w-[34vw] [@media(max-height:460px)]:max-w-[260px] h-11 sm:h-[52px] [@media(max-height:460px)]:h-10 bg-gradient-to-b from-[#494f56]/92 via-[#2e3338]/92 to-[#1c2024]/95 hover:brightness-115 border-2 border-white/80 flex items-center justify-center gap-2 sm:gap-3 cursor-pointer backdrop-blur-[2px] touch-manipulation focus-visible:outline-2 focus-visible:outline-white"
               >
                 <span aria-hidden="true" className="hidden sm:inline font-mono text-xs text-white/60 tracking-widest">
                   {cameraOpen ? '▼▼' : '▲▲'}
                 </span>
-                <Video className="w-5 h-5 text-white drop-shadow" aria-hidden="true" />
-                <span className="font-crt text-2xl sm:text-3xl tracking-widest text-white drop-shadow">
+                <Video className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow" aria-hidden="true" />
+                <span className="font-crt text-xl sm:text-3xl [@media(max-height:460px)]:text-xl tracking-widest text-white drop-shadow whitespace-nowrap">
                   {cameraOpen ? 'BAJAR CÁMARAS' : 'CÁMARAS'}
                 </span>
                 <span aria-hidden="true" className="hidden sm:inline font-mono text-xs text-white/60 tracking-widest">
@@ -967,6 +1019,9 @@ export default function App() {
           onMenu={returnToMenu}
         />
       )}
+
+      {/* Enforce horizontal orientation on vertical phones */}
+      <RotateToLandscapeOverlay />
     </main>
   );
 }
