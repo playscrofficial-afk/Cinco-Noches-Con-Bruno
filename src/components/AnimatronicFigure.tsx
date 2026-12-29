@@ -43,8 +43,8 @@ const MOOD_FILTERS: Record<LightingMood, string> = {
   dining: 'contrast(1.28) brightness(0.76) saturate(0.6) hue-rotate(-4deg)',
   hallCool: 'contrast(1.32) brightness(0.82) saturate(0.55) hue-rotate(12deg)',
   hallWarm: 'contrast(1.3) brightness(0.86) saturate(0.75) sepia(0.18)',
-  doorLeft: 'contrast(1.34) brightness(1.06) saturate(0.78)',
-  doorRight: 'contrast(1.34) brightness(1.08) saturate(0.85) sepia(0.12)',
+  doorLeft: 'contrast(1.16) brightness(1.1) saturate(0.86)',
+  doorRight: 'contrast(1.16) brightness(1.12) saturate(0.9) sepia(0.08)',
   darkShadow: 'contrast(1.42) brightness(0.58) saturate(0.45)',
   spotlight: 'contrast(1.25) brightness(1.08) saturate(0.92)',
   golden: 'sepia(1) hue-rotate(10deg) saturate(3.6) contrast(1.52) brightness(0.96)',
@@ -70,13 +70,10 @@ const RIM_COLORS: Record<LightingMood, string> = {
 
 // Eye positions tuned to each generated character portrait (% inside frame)
 const EYE_POSITIONS: Record<AnimatronicId, Array<{ top: string; left: string }>> = {
-  bruno: [
-    { top: '34.5%', left: '41.5%' },
-    { top: '35%', left: '61.5%' },
-  ],
+  bruno: [],
   pip: [],
   marga: [],
-  rocco: [{ top: '28%', left: '63.5%' }],
+  rocco: [],
   dorado: [],
 };
 
@@ -113,14 +110,14 @@ export function AnimatronicFigure({
       {showGroundShadow && (
         <div
           aria-hidden="true"
-          className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-[78%] h-[12%] rounded-full bg-black/85 blur-[10px]"
+          className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-[62%] h-[8%] rounded-full bg-black/55 blur-[8px]"
         />
       )}
 
       {/* Subtle overhead directional volumetric rim light halo */}
       <div
         aria-hidden="true"
-        className="absolute -inset-x-[18%] -inset-y-[10%] rounded-full pointer-events-none mix-blend-screen"
+        className="absolute -inset-x-[14%] -inset-y-[8%] rounded-full pointer-events-none mix-blend-screen"
         style={{ background: RIM_COLORS[mood] }}
       />
 
@@ -132,6 +129,8 @@ export function AnimatronicFigure({
         <img
           src={src}
           alt={alt}
+          decoding="sync"
+          loading="eager"
           referrerPolicy="no-referrer"
           draggable={false}
           className={`w-full h-full object-contain mix-blend-lighten ${
@@ -142,10 +141,10 @@ export function AnimatronicFigure({
           }}
         />
 
-        {/* Lower depth-fog shadow wrapping knees/feet into room darkness */}
+        {/* Lower depth-fog shadow wrapping knees/feet softly into doorway darkness */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-[28%] bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none"
+          className="absolute inset-x-0 bottom-0 h-[18%] bg-gradient-to-t from-black/55 via-black/15 to-transparent pointer-events-none"
         />
 
         {/* Eerie pinpoint eye glints in deep shadow */}

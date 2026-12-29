@@ -115,10 +115,10 @@ export const CAMERA_MAP: Record<CameraId, CameraDef> = CAMERAS.reduce(
 /** Classic FNaF 1 inspired AI levels tuned for 48s/hour nights (Night 1 stays peaceful) */
 export const NIGHT_PRESETS: Record<number, AILevels> = {
   1: { bruno: 0, pip: 1, marga: 0, rocco: 0 },
-  2: { bruno: 0, pip: 3, marga: 2, rocco: 1 },
-  3: { bruno: 1, pip: 2, marga: 5, rocco: 2 },
+  2: { bruno: 0, pip: 3, marga: 2, rocco: 2 },
+  3: { bruno: 1, pip: 2, marga: 5, rocco: 3 },
   4: { bruno: 2, pip: 3, marga: 5, rocco: 5 },
-  5: { bruno: 3, pip: 6, marga: 7, rocco: 6 },
+  5: { bruno: 3, pip: 6, marga: 7, rocco: 7 },
   6: { bruno: 4, pip: 10, marga: 12, rocco: 14 },
 };
 

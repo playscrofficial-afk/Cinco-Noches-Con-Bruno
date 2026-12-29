@@ -1,7 +1,6 @@
 import { Volume2 } from 'lucide-react';
 import { GAME_ASSETS } from '../game/assets';
 import { CAMERAS, CAMERA_MAP, CameraId, LocationId } from '../game/types';
-import { AnimatronicFigure } from './AnimatronicFigure';
 import { StaticNoiseCanvas } from './StaticNoiseCanvas';
 
 interface CameraMonitorProps {
@@ -115,14 +114,13 @@ export function CameraMonitor({
           return (
             <img
               key="1B-bruno"
-              src={GAME_ASSETS.sceneCornerBruno}
+              src={GAME_ASSETS.sceneDiningBruno}
               alt="Bruno oculto en el Comedor"
               decoding="sync"
               loading="eager"
               referrerPolicy="no-referrer"
               draggable={false}
-              className="w-full h-full object-cover object-center scale-[1.1]"
-              style={{ filter: 'brightness(0.62) contrast(1.3)' }}
+              className="w-full h-full object-cover object-center"
             />
           );
         }
@@ -281,34 +279,19 @@ export function CameraMonitor({
 
       /* ================= CAM 2B: WEST HALL CORNER ================= */
       case '2B': {
-        if (pipHere) {
-          return (
-            <img
-              key="2B-pip"
-              src={GAME_ASSETS.sceneWestHallPip}
-              alt="Pip cerca de la puerta izquierda"
-              decoding="sync"
-              loading="eager"
-              referrerPolicy="no-referrer"
-              draggable={false}
-              className="w-full h-full object-cover object-[50%_40%] scale-[1.85]"
-              style={{ filter: 'contrast(1.22) brightness(1.04)' }}
-            />
-          );
-        }
         return (
           <div className="relative w-full h-full">
             <img
-              key="2B-empty"
-              src={GAME_ASSETS.camHallCorner}
-              alt="Esquina Oeste"
+              key={pipHere ? '2B-pip' : '2B-empty'}
+              src={pipHere ? GAME_ASSETS.sceneWestCornerPip : GAME_ASSETS.camHallCorner}
+              alt={pipHere ? 'Pip cerca de la puerta izquierda' : 'Esquina Oeste'}
               decoding="sync"
               loading="eager"
               referrerPolicy="no-referrer"
               draggable={false}
               className="w-full h-full object-cover object-center"
             />
-            {/* Iconic West Corner Poster (swaps to real Golden Bruno horror face on rare event!) */}
+            {/* Iconic West Corner Poster stays mounted on the left wall even when Pip arrives */}
             <div
               className={`absolute left-[11%] top-[20%] w-[18%] max-w-[190px] aspect-[3/4] border-2 p-1.5 shadow-[0_18px_40px_rgba(0,0,0,0.92)] -rotate-1 flex flex-col items-center justify-center ${
                 goldenPoster
@@ -319,6 +302,8 @@ export function CameraMonitor({
               <img
                 src={goldenPoster ? GAME_ASSETS.jumpscareGoldenBruno : GAME_ASSETS.bruno}
                 alt={goldenPoster ? 'Póster de Bruno Dorado' : 'Póster de Bruno'}
+                decoding="sync"
+                loading="eager"
                 referrerPolicy="no-referrer"
                 draggable={false}
                 className="w-full h-[85%] object-cover object-top"
@@ -343,32 +328,16 @@ export function CameraMonitor({
       /* ================= CAM 3: SUPPLY CLOSET ================= */
       case '3':
         return (
-          <div className="relative w-full h-full overflow-hidden bg-black">
-            {/* Crop tightly past top-left baked label while keeping shelves, brooms, mop bucket & breaker box */}
-            <img
-              key="3-closet"
-              src={GAME_ASSETS.camSupplyCloset}
-              alt="Cuarto de Suministros"
-              decoding="sync"
-              loading="eager"
-              referrerPolicy="no-referrer"
-              draggable={false}
-              className="w-full h-full object-cover origin-[92%_76%] scale-[1.32]"
-            />
-            {pipHere && (
-              <div className="absolute bottom-[-4%] left-[22%] w-[52%] h-[94%] flex items-end justify-center pointer-events-none">
-                <AnimatronicFigure
-                  id="pip"
-                  alt="Pip escondido en el Cuarto de Suministros"
-                  mood="hallWarm"
-                  depth="mid"
-                  twitch
-                  eyeGlint
-                  className="w-full h-full opacity-90"
-                />
-              </div>
-            )}
-          </div>
+          <img
+            key={pipHere ? '3-pip' : '3-empty'}
+            src={pipHere ? GAME_ASSETS.sceneSupplyPip : GAME_ASSETS.camSupplyCloset}
+            alt={pipHere ? 'Pip escondido en el Cuarto de Suministros' : 'Cuarto de Suministros'}
+            decoding="sync"
+            loading="eager"
+            referrerPolicy="no-referrer"
+            draggable={false}
+            className="w-full h-full object-cover object-center"
+          />
         );
 
       /* ================= CAM 4A: EAST HALLWAY ================= */
@@ -391,14 +360,13 @@ export function CameraMonitor({
           return (
             <img
               key="4A-bruno"
-              src={GAME_ASSETS.sceneCornerBruno}
+              src={GAME_ASSETS.sceneEastHallBruno}
               alt="Bruno en el Pasillo Este"
               decoding="sync"
               loading="eager"
               referrerPolicy="no-referrer"
               draggable={false}
               className="w-full h-full object-cover object-center"
-              style={{ filter: 'brightness(0.72) contrast(1.28)' }}
             />
           );
         }
@@ -436,14 +404,13 @@ export function CameraMonitor({
           return (
             <img
               key="4B-marga"
-              src={GAME_ASSETS.sceneEastHallMarga}
+              src={GAME_ASSETS.sceneEastCornerMarga}
               alt="Marga mirando a la cámara Este"
               decoding="sync"
               loading="eager"
               referrerPolicy="no-referrer"
               draggable={false}
-              className="w-full h-full object-cover object-[50%_38%] scale-[1.85]"
-              style={{ filter: 'contrast(1.25) brightness(1.02)' }}
+              className="w-full h-full object-cover object-center"
             />
           );
         }
@@ -464,73 +431,41 @@ export function CameraMonitor({
       /* ================= CAM 5: PARTS & SERVICE ================= */
       case '5':
         return (
-          <div className="relative w-full h-full overflow-hidden bg-black">
-            <img
-              key="5-parts"
-              src={GAME_ASSETS.camPartsService}
-              alt="Partes y Servicios"
-              decoding="sync"
-              loading="eager"
-              referrerPolicy="no-referrer"
-              draggable={false}
-              className="w-full h-full object-cover object-center"
-            />
-            {pipHere && (
-              <div className="absolute bottom-[-2%] left-[26%] w-[48%] h-[90%] flex items-end justify-center pointer-events-none">
-                <AnimatronicFigure
-                  id="pip"
-                  alt="Pip acechando en Partes y Servicios"
-                  mood="hallCool"
-                  depth="mid"
-                  twitch
-                  eyeGlint
-                  className="w-full h-full opacity-90"
-                />
-              </div>
-            )}
-          </div>
+          <img
+            key={pipHere ? '5-pip' : '5-empty'}
+            src={pipHere ? GAME_ASSETS.scenePartsPip : GAME_ASSETS.camPartsService}
+            alt={pipHere ? 'Pip acechando en Partes y Servicios' : 'Partes y Servicios'}
+            decoding="sync"
+            loading="eager"
+            referrerPolicy="no-referrer"
+            draggable={false}
+            className="w-full h-full object-cover object-center"
+          />
         );
 
       /* ================= CAM 7: RESTROOMS ================= */
       case '7': {
+        const restroomSrc = margaHere
+          ? GAME_ASSETS.sceneRestroomsMarga
+          : brunoHere
+            ? GAME_ASSETS.sceneRestroomsBruno
+            : GAME_ASSETS.camRestrooms;
+        const restroomAlt = margaHere
+          ? 'Marga en el pasillo de los baños'
+          : brunoHere
+            ? 'Bruno oculto junto a los baños'
+            : 'Pasillo de Baños';
         return (
-          <div className="relative w-full h-full overflow-hidden bg-black">
-            <img
-              key="7-restrooms"
-              src={GAME_ASSETS.camRestrooms}
-              alt="Pasillo de Baños"
-              decoding="sync"
-              loading="eager"
-              referrerPolicy="no-referrer"
-              draggable={false}
-              className="w-full h-full object-cover object-center"
-            />
-            {margaHere && (
-              <div className="absolute bottom-[4%] left-[27%] w-[36%] h-[82%] flex items-end justify-center pointer-events-none">
-                <AnimatronicFigure
-                  id="marga"
-                  alt="Marga en el pasillo de los baños"
-                  mood="hallCool"
-                  depth="mid"
-                  twitch
-                  eyeGlint
-                  className="w-full h-full opacity-92"
-                />
-              </div>
-            )}
-            {!margaHere && brunoHere && (
-              <div className="absolute bottom-[6%] left-[31%] w-[30%] h-[74%] flex items-end justify-center pointer-events-none">
-                <AnimatronicFigure
-                  id="bruno"
-                  alt="Bruno oculto junto a los baños"
-                  mood="hallCool"
-                  depth="far"
-                  eyeGlint
-                  className="w-full h-full opacity-82"
-                />
-              </div>
-            )}
-          </div>
+          <img
+            key={`7-${restroomSrc}`}
+            src={restroomSrc}
+            alt={restroomAlt}
+            decoding="sync"
+            loading="eager"
+            referrerPolicy="no-referrer"
+            draggable={false}
+            className="w-full h-full object-cover object-center"
+          />
         );
       }
 
@@ -625,7 +560,7 @@ export function CameraMonitor({
         </p>
 
         <div
-          className="relative w-[248px] sm:w-[325px] aspect-[1.22/1] pointer-events-auto"
+          className="relative w-[220px] sm:w-[325px] aspect-[1.22/1] pointer-events-auto"
           aria-label="Mapa de cámaras de seguridad"
         >
           {/* Floorplan outline */}

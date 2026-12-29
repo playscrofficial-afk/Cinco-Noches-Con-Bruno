@@ -172,6 +172,13 @@ export default function App() {
   }, []);
 
   const triggerJumpscare = useCallback((who: AnimatronicId) => {
+    if (
+      stateRef.current.phase === 'JUMPSCARE' ||
+      stateRef.current.phase === 'GAME_OVER' ||
+      stateRef.current.phase === 'WIN_6AM'
+    ) {
+      return;
+    }
     clearPendingTimeouts();
     setCameraOpen(false);
     setLeftLightOn(false);
@@ -187,6 +194,13 @@ export default function App() {
   }, [clearPendingTimeouts, scheduleTimeout]);
 
   const triggerWin6AM = useCallback((completedNight: number, customAI?: AILevels) => {
+    if (
+      stateRef.current.phase === 'WIN_6AM' ||
+      stateRef.current.phase === 'JUMPSCARE' ||
+      stateRef.current.phase === 'GAME_OVER'
+    ) {
+      return;
+    }
     clearPendingTimeouts();
     soundEngine.play6AMChime();
     setCameraOpen(false);
@@ -215,7 +229,7 @@ export default function App() {
       saveProgressToStorage(next);
       return next;
     });
-  }, []);
+  }, [clearPendingTimeouts]);
 
   const startNight = useCallback((targetNight: number, customAI?: AILevels) => {
     clearPendingTimeouts();
@@ -412,8 +426,11 @@ export default function App() {
       // Closing camera!
       soundEngine.playMonitorFlip(false);
       setCameraOpen(false);
-      // Stall Rocco briefly after closing monitor (exact FNaF 1 behavior!)
-      timersRef.current.roccoLockUntil = 1 + Math.random() * 11;
+      // Stall Rocco briefly after closing monitor — longer if player actually checked CAM 1C!
+      timersRef.current.roccoLockUntil =
+        stateRef.current.activeCam === '1C'
+          ? 2 + Math.random() * 4
+          : 0.6 + Math.random() * 1.4;
 
       // If Pip or Marga jammed the office while player watched cameras, jumpscare!
       if (stateRef.current.leftButtonJammed) {
@@ -708,20 +725,21 @@ export default function App() {
       }
 
       // 7. Rocco el Caimán (Pirate Cove / Cueva del Pantano)
+      const watchingCove = s.cameraOpen && s.activeCam === '1C';
       if (t.roccoLockUntil > 0) {
         t.roccoLockUntil = Math.max(0, t.roccoLockUntil - dt);
       }
       if (s.roccoStage === 3 && !s.roccoSprinting) {
         t.roccoSprintTimer += dt;
-        if (t.roccoSprintTimer >= 16) {
+        if (t.roccoSprintTimer >= 11) {
           launchRoccoSprint();
         }
       } else if (s.roccoStage < 3) {
         t.roccoAccum += dt;
-        if (t.roccoAccum >= 5.01) {
+        if (t.roccoAccum >= 3.8) {
           t.roccoAccum = 0;
           if (
-            !s.cameraOpen &&
+            !watchingCove &&
             t.roccoLockUntil <= 0 &&
             ai.rocco > 0 &&
             Math.floor(Math.random() * 20) + 1 <= ai.rocco
@@ -762,16 +780,15 @@ export default function App() {
 
     // Subtle chance to reach 6 AM during power out!
     const hourTick = window.setInterval(() => {
-      setElapsedSec((prev) => {
-        const next = prev + 1;
-        if (Math.floor(next / SECONDS_PER_HOUR) >= 6) {
-          window.clearTimeout(showEyesTimer);
-          window.clearTimeout(blackoutTimer);
-          window.clearTimeout(scareTimer);
-          triggerWin6AM(stateRef.current.night, stateRef.current.baseAI);
-        }
-        return next;
-      });
+      const next = stateRef.current.elapsedSec + 1;
+      setElapsedSec(next);
+      if (Math.floor(next / SECONDS_PER_HOUR) >= 6) {
+        window.clearTimeout(showEyesTimer);
+        window.clearTimeout(blackoutTimer);
+        window.clearTimeout(scareTimer);
+        window.clearInterval(hourTick);
+        triggerWin6AM(stateRef.current.night, stateRef.current.baseAI);
+      }
     }, 1000);
 
     return () => {

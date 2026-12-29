@@ -204,7 +204,7 @@ export function TitleScreen({
       </button>
 
       {/* Main Left-Aligned Classic FNaF Title & Menu */}
-      <div className="relative z-20 h-full flex flex-col justify-between px-8 sm:px-16 py-10 sm:py-14 max-w-2xl">
+      <div className="relative z-20 h-full flex flex-col justify-between px-8 sm:px-16 py-7 sm:py-12 max-w-2xl">
         <div>
           <h1 className="font-display font-bold text-5xl sm:text-7xl leading-[0.94] tracking-tight text-white [text-wrap:balance] drop-shadow-[0_6px_26px_rgba(0,0,0,0.95)]">
             Cinco
@@ -230,7 +230,7 @@ export function TitleScreen({
         </div>
 
         {/* Clean Unboxed Classic Menu Links with crisp hover highlight */}
-        <nav className="flex flex-col items-start gap-2.5 my-8" aria-label="Menú principal">
+        <nav className="flex flex-col items-start gap-1.5 sm:gap-2.5 my-4 sm:my-8" aria-label="Menú principal">
           <button
             type="button"
             onClick={() => onStartNight(1)}

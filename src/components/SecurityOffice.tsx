@@ -410,25 +410,47 @@ export function SecurityOffice({
     [panDisabled],
   );
 
+  const honkTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (honkTimerRef.current !== null) {
+        window.clearTimeout(honkTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleNoseClick = () => {
     onNoseHonk();
     setHonkFlash(true);
-    window.setTimeout(() => setHonkFlash(false), 220);
+    if (honkTimerRef.current !== null) {
+      window.clearTimeout(honkTimerRef.current);
+    }
+    honkTimerRef.current = window.setTimeout(() => {
+      setHonkFlash(false);
+      honkTimerRef.current = null;
+    }, 220);
   };
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [maxPanPx, setMaxPanPx] = useState(0);
 
-  // Measure overflow width so panoramic panning never reveals black borders
+  // Measure overflow width with ResizeObserver so panoramic panning never reveals black borders
   useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
     const updateBounds = () => {
-      if (!stageRef.current) return;
-      const stageW = stageRef.current.getBoundingClientRect().width;
+      const stageW = el.getBoundingClientRect().width;
       setMaxPanPx(Math.max(0, stageW - window.innerWidth));
     };
     updateBounds();
+    const ro = new ResizeObserver(updateBounds);
+    ro.observe(el);
     window.addEventListener('resize', updateBounds);
-    return () => window.removeEventListener('resize', updateBounds);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateBounds);
+    };
   }, []);
 
   const pipAtLeft = pipLoc === 'LEFT_DOOR';
@@ -497,6 +519,8 @@ export function SecurityOffice({
               ? 'Oficina de seguridad con Bruno Dorado desplomado frente al escritorio'
               : 'Oficina de seguridad del Palacio de Bruno'
           }
+          decoding="sync"
+          loading="eager"
           referrerPolicy="no-referrer"
           draggable={false}
           className={`w-full h-full object-fill transition-[filter] duration-300 ${
@@ -784,6 +808,8 @@ export function SecurityOffice({
           <img
             src={GAME_ASSETS.jumpscareGoldenBruno}
             alt=""
+            decoding="sync"
+            loading="eager"
             referrerPolicy="no-referrer"
             draggable={false}
             className="w-full h-full object-cover object-center opacity-75 mix-blend-screen"
