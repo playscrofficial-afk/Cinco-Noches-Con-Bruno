@@ -16,10 +16,10 @@ export function NightIntroOverlay({ night }: { night: number }) {
 }
 
 const SCARE_IMAGES: Record<AnimatronicId, string> = {
-  bruno: GAME_ASSETS.bruno,
-  pip: GAME_ASSETS.pip,
-  marga: GAME_ASSETS.marga,
-  rocco: GAME_ASSETS.rocco,
+  bruno: GAME_ASSETS.jumpscareBruno,
+  pip: GAME_ASSETS.jumpscarePip,
+  marga: GAME_ASSETS.jumpscareMarga,
+  rocco: GAME_ASSETS.jumpscareRocco,
   dorado: GAME_ASSETS.jumpscareGoldenBruno,
 };
 
@@ -31,10 +31,10 @@ export function JumpscareOverlay({ attacker }: { attacker: AnimatronicId }) {
   useEffect(() => {
     const strobe = window.setInterval(() => {
       setFrame((f) => f + 1);
-    }, 68);
+    }, 64);
     const ending = window.setTimeout(() => {
       setCutStatic(true);
-    }, 1220);
+    }, 1320);
     return () => {
       window.clearInterval(strobe);
       window.clearTimeout(ending);
@@ -42,99 +42,105 @@ export function JumpscareOverlay({ attacker }: { attacker: AnimatronicId }) {
   }, []);
 
   const src = SCARE_IMAGES[attacker];
-  const flashInvert = isGolden ? frame % 5 === 2 : frame % 7 === 3;
-  const flashRed = !isGolden && frame % 4 === 1;
+  const flashInvert = isGolden ? frame % 6 === 2 : frame % 11 === 4;
+  const flashRed = !isGolden && frame % 6 === 1;
 
   return (
     <div className="fixed inset-0 z-50 bg-black overflow-hidden flex items-center justify-center">
-      {/* Violent strobing impact flash backing */}
+      {/* Subtle strobing rim flash backing */}
       <div
         aria-hidden="true"
         className="absolute inset-0 animate-jumpscare-strobe"
         style={{
           background: isGolden
-            ? 'radial-gradient(ellipse at center, rgba(255,215,90,0.45), rgba(0,0,0,0.96) 72%)'
-            : 'radial-gradient(ellipse at center, rgba(220,35,35,0.45), rgba(20,0,0,0.96) 72%)',
+            ? 'radial-gradient(ellipse at center, rgba(255,215,90,0.3), rgba(0,0,0,0.96) 76%)'
+            : 'radial-gradient(ellipse at center, rgba(210,28,28,0.28), rgba(16,0,0,0.96) 76%)',
         }}
       />
 
-      {/* Full-bleed lunging jumpscare container with violent nested shake */}
-      <div className="relative w-full h-full animate-jumpscare-lunge flex items-center justify-center">
-        <div className="relative w-full h-full animate-jumpscare">
-          {/* Chromatic red ghost split layer (left offset) */}
+      {/* Full-bleed dead-center lunging jumpscare container with violent nested shake */}
+      <div className="relative w-full h-full animate-jumpscare-lunge flex items-center justify-center origin-center">
+        <div className="relative w-full h-full animate-jumpscare origin-center">
+          {/* Tight chromatic red split layer (left offset) */}
           <img
             src={src}
             alt=""
             aria-hidden="true"
+            decoding="sync"
+            loading="eager"
             referrerPolicy="no-referrer"
             draggable={false}
-            className="absolute inset-0 w-full h-full object-cover object-top opacity-45 mix-blend-screen pointer-events-none"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-30 mix-blend-screen pointer-events-none"
             style={{
-              transform: 'translateX(-14px) scale(1.03)',
-              filter: 'brightness(1.3) contrast(2) sepia(1) saturate(4) hue-rotate(-38deg)',
+              transform: 'translateX(-8px) scale(1.015)',
+              filter: 'brightness(1.2) contrast(1.85) sepia(1) saturate(3.5) hue-rotate(-38deg)',
             }}
           />
 
-          {/* Chromatic cyan ghost split layer (right offset) */}
+          {/* Tight chromatic cyan split layer (right offset) */}
           <img
             src={src}
             alt=""
             aria-hidden="true"
+            decoding="sync"
+            loading="eager"
             referrerPolicy="no-referrer"
             draggable={false}
-            className="absolute inset-0 w-full h-full object-cover object-top opacity-35 mix-blend-screen pointer-events-none"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-22 mix-blend-screen pointer-events-none"
             style={{
-              transform: 'translateX(14px) scale(1.03)',
-              filter: 'brightness(1.25) contrast(1.9) sepia(1) saturate(3) hue-rotate(155deg)',
+              transform: 'translateX(8px) scale(1.015)',
+              filter: 'brightness(1.15) contrast(1.75) sepia(1) saturate(2.8) hue-rotate(155deg)',
             }}
           />
 
-          {/* Primary razor-sharp full-bleed jumpscare face */}
+          {/* Primary razor-sharp dead-center full-bleed jumpscare face */}
           <img
             src={src}
             alt={`Ataque de ${ANIMATRONIC_INFO[attacker].name}`}
+            decoding="sync"
+            loading="eager"
             referrerPolicy="no-referrer"
             draggable={false}
-            className="relative w-full h-full object-cover object-top"
+            className="relative w-full h-full object-cover object-center"
             style={{
               filter: flashInvert
-                ? 'invert(0.92) contrast(2.3) brightness(1.15)'
+                ? 'invert(0.88) contrast(2.1) brightness(1.1)'
                 : isGolden
-                  ? 'contrast(1.48) brightness(1.16) saturate(1.25)'
+                  ? 'contrast(1.38) brightness(1.12) saturate(1.2)'
                   : flashRed
-                    ? 'contrast(1.85) brightness(1.28) sepia(0.35) hue-rotate(-18deg) saturate(1.9)'
-                    : 'contrast(1.58) brightness(1.18)',
+                    ? 'contrast(1.55) brightness(1.18) sepia(0.22) hue-rotate(-14deg) saturate(1.55)'
+                    : 'contrast(1.38) brightness(1.14)',
             }}
           />
         </div>
       </div>
 
       {/* Golden Bruno subliminal SOY YO crash overlay */}
-      {isGolden && frame % 2 === 0 && (
+      {isGolden && frame % 3 === 0 && (
         <div
           aria-hidden="true"
           className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none"
         >
-          <span className="font-display text-7xl sm:text-[10rem] font-bold tracking-[0.22em] text-white/90 drop-shadow-[0_0_28px_rgba(255,210,70,0.8)] -rotate-2">
+          <span className="font-display text-7xl sm:text-[10rem] font-bold tracking-[0.22em] text-white/85 drop-shadow-[0_0_28px_rgba(255,210,70,0.85)] -rotate-2">
             ¡SOY YO!
           </span>
         </div>
       )}
 
-      {/* Heavy horror vignette framing the snapping jaws */}
+      {/* Tight horror vignette keeping eyes & jaws unobstructed */}
       <div
         aria-hidden="true"
         className="absolute inset-0 pointer-events-none z-10"
         style={{
           background:
-            'radial-gradient(ellipse at center, transparent 36%, rgba(0,0,0,0.88) 96%)',
+            'radial-gradient(ellipse at center, transparent 48%, rgba(0,0,0,0.86) 98%)',
         }}
       />
 
-      {/* Escalating analog VHS tear leading straight into Game Over */}
+      {/* Clean initial impact into escalating analog VHS tear before Game Over */}
       <StaticNoiseCanvas
-        opacity={cutStatic ? 0.92 : isGolden ? 0.34 : 0.24}
-        intensity={cutStatic ? 1.55 : 1.3}
+        opacity={cutStatic ? 0.94 : isGolden ? 0.22 : 0.14}
+        intensity={cutStatic ? 1.55 : 1.15}
         className="z-30"
       />
       <div aria-hidden="true" className="crt-scanlines fixed inset-0 z-40" />

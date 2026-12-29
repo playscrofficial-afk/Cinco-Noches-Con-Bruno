@@ -453,6 +453,18 @@ class SoundEngine {
     }
   }
 
+  private makeDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
+    const samples = 2048;
+    const buffer = new ArrayBuffer(samples * 4);
+    const curve = new Float32Array(buffer);
+    const deg = Math.PI / 180;
+    for (let i = 0; i < samples; i++) {
+      const x = (i * 2) / samples - 1;
+      curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
+    }
+    return curve;
+  }
+
   public playJumpscare(): void {
     this.stopOfficeAmbience();
     this.setLightBuzz(false);
@@ -461,44 +473,122 @@ class SoundEngine {
     if (!ready) return;
     const { ctx, out } = ready;
     const now = ctx.currentTime;
-    const dur = 1.65;
+    const dur = 1.6;
 
-    // Brutal multi-layered screech
-    [340, 515, 790, 1140].forEach((freq, i) => {
+    // Master limiter + harsh overdrive bus for massive horror shriek without digital clipping
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-16, now);
+    compressor.knee.setValueAtTime(6, now);
+    compressor.ratio.setValueAtTime(14, now);
+    compressor.attack.setValueAtTime(0.002, now);
+    compressor.release.setValueAtTime(0.18, now);
+
+    const busGain = ctx.createGain();
+    busGain.gain.setValueAtTime(0.01, now);
+    busGain.gain.linearRampToValueAtTime(0.95, now + 0.015);
+    busGain.gain.setValueAtTime(0.92, now + 0.95);
+    busGain.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.05);
+
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = this.makeDistortionCurve(42);
+    shaper.oversample = '4x';
+
+    shaper.connect(compressor).connect(busGain).connect(out);
+
+    // 1. Massive chest-slam sub-bass drop (hits hard straight into the speakers)
+    const subOsc = ctx.createOscillator();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(155, now);
+    subOsc.frequency.exponentialRampToValueAtTime(34, now + 0.34);
+    const subGain = ctx.createGain();
+    subGain.gain.setValueAtTime(1.15, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    subOsc.connect(subGain).connect(compressor);
+    subOsc.start(now);
+    subOsc.stop(now + 0.5);
+
+    // 2. Guttural mechanical throat roar (low FM sawtooth straight through overdrive)
+    const growl = ctx.createOscillator();
+    growl.type = 'sawtooth';
+    growl.frequency.setValueAtTime(108, now);
+    growl.frequency.linearRampToValueAtTime(76, now + dur);
+    const growlMod = ctx.createOscillator();
+    growlMod.type = 'square';
+    growlMod.frequency.value = 43;
+    const growlModGain = ctx.createGain();
+    growlModGain.gain.value = 62;
+    growlMod.connect(growlModGain).connect(growl.frequency);
+    const growlGain = ctx.createGain();
+    growlGain.gain.setValueAtTime(0.65, now);
+    growlGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    growl.connect(growlGain).connect(shaper);
+    growl.start(now);
+    growlMod.start(now);
+    growl.stop(now + dur + 0.04);
+    growlMod.stop(now + dur + 0.04);
+
+    // 3. Classic dissonant animatronic shriek cluster (heavy FM rasp + pitch tear)
+    const voices = [
+      { start: 310, end: 520, modFreq: 52, modDepth: 190, type: 'sawtooth' as OscillatorType, gain: 0.42 },
+      { start: 465, end: 365, modFreq: 67, modDepth: 230, type: 'sawtooth' as OscillatorType, gain: 0.38 },
+      { start: 785, end: 1120, modFreq: 41, modDepth: 280, type: 'square' as OscillatorType, gain: 0.34 },
+      { start: 1380, end: 940, modFreq: 59, modDepth: 360, type: 'sawtooth' as OscillatorType, gain: 0.28 },
+      { start: 2140, end: 1580, modFreq: 38, modDepth: 420, type: 'sawtooth' as OscillatorType, gain: 0.22 },
+    ];
+
+    voices.forEach((v) => {
       const osc = ctx.createOscillator();
-      osc.type = i % 2 === 0 ? 'sawtooth' : 'square';
-      osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.linearRampToValueAtTime(freq * (i % 2 === 0 ? 1.45 : 0.72), now + dur);
+      osc.type = v.type;
+      osc.frequency.setValueAtTime(v.start, now);
+      osc.frequency.exponentialRampToValueAtTime(v.end, now + dur * 0.9);
 
       const lfo = ctx.createOscillator();
-      lfo.frequency.value = 34 + i * 9;
+      lfo.type = 'sawtooth';
+      lfo.frequency.value = v.modFreq;
       const lfoGain = ctx.createGain();
-      lfoGain.gain.value = 95;
+      lfoGain.gain.value = v.modDepth;
       lfo.connect(lfoGain).connect(osc.frequency);
-      lfo.start(now);
-      lfo.stop(now + dur);
 
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.22, now);
+      g.gain.setValueAtTime(v.gain, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(g).connect(out);
+
+      osc.connect(g).connect(shaper);
       osc.start(now);
-      osc.stop(now + dur + 0.05);
+      lfo.start(now);
+      osc.stop(now + dur + 0.04);
+      lfo.stop(now + dur + 0.04);
     });
 
+    // 4. Sweeping resonant metal-tear white noise scream + air blast
     if (this.noiseBuffer) {
-      const n = ctx.createBufferSource();
-      n.buffer = this.noiseBuffer;
-      n.loop = true;
-      const f = ctx.createBiquadFilter();
-      f.type = 'bandpass';
-      f.frequency.value = 1800;
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.35, now);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      n.connect(f).connect(ng).connect(out);
-      n.start(now);
-      n.stop(now + dur + 0.05);
+      const nMid = ctx.createBufferSource();
+      nMid.buffer = this.noiseBuffer;
+      nMid.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 2.6;
+      bp.frequency.setValueAtTime(2900, now);
+      bp.frequency.exponentialRampToValueAtTime(860, now + dur);
+      const nMidGain = ctx.createGain();
+      nMidGain.gain.setValueAtTime(0.95, now);
+      nMidGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      nMid.connect(bp).connect(nMidGain).connect(shaper);
+      nMid.start(now);
+      nMid.stop(now + dur + 0.04);
+
+      const nHigh = ctx.createBufferSource();
+      nHigh.buffer = this.noiseBuffer;
+      nHigh.loop = true;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(2200, now);
+      const nHighGain = ctx.createGain();
+      nHighGain.gain.setValueAtTime(0.45, now);
+      nHighGain.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.88);
+      nHigh.connect(hp).connect(nHighGain).connect(shaper);
+      nHigh.start(now);
+      nHigh.stop(now + dur + 0.04);
     }
   }
 

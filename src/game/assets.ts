@@ -38,6 +38,10 @@ export const GAME_ASSETS = {
   sceneEastCornerMarga: '/src/assets/images/scene_east_corner_marga_1798558387883.jpg',
   sceneCornerBruno: '/src/assets/images/scene_east_corner_bruno_1798558592108.jpg',
   sceneOfficeGoldenBruno: '/src/assets/images/scene_office_golden_bruno_1798411319769.jpg',
+  jumpscareBruno: '/src/assets/images/jumpscare_bruno_1798559635494.jpg',
+  jumpscarePip: '/src/assets/images/jumpscare_pip_1798559585087.jpg',
+  jumpscareMarga: '/src/assets/images/jumpscare_marga_1798559583734.jpg',
+  jumpscareRocco: '/src/assets/images/jumpscare_rocco_1798559585813.jpg',
   jumpscareGoldenBruno: '/src/assets/images/jumpscare_golden_bruno_1798411316999.jpg',
 
   // Character Portraits (Title Screen, Doorways, Jumpscares, Custom Night)
