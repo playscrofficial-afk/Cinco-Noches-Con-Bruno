@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Maximize, Minimize, Video, Volume2, VolumeX } from 'lucide-react';
+import { Maximize, Minimize, Users, Video, Volume2, VolumeX } from 'lucide-react';
 import { CameraMonitor } from './components/CameraMonitor';
+import { CoopLobbyModal } from './components/CoopLobbyModal';
 import {
   GameOverOverlay,
   JumpscareOverlay,
   NightIntroOverlay,
+  SecretIntermissionOverlay,
   Win6AMOverlay,
 } from './components/GameOverlays';
 import { RotateToLandscapeOverlay } from './components/RotateToLandscapeOverlay';
@@ -24,12 +26,16 @@ import {
   GamePhase,
   LocationId,
   NIGHT_PRESETS,
+  SECRET_NIGHT_ID,
   SECONDS_PER_HOUR,
   SaveProgress,
   getEffectiveAI,
+  getNightLabel,
+  getNightSecondsPerHour,
   loadSaveProgress,
   saveProgressToStorage,
 } from './game/types';
+import { useCoopClient } from './game/useCoopClient';
 
 // Exact FNaF-faithful movement paths
 const PIP_PATH: LocationId[] = ['1A', '1B', '5', '2A', '2B', '3', 'LEFT_DOOR'];
@@ -44,6 +50,13 @@ export default function App() {
 
   const [night, setNight] = useState(1);
   const [baseAI, setBaseAI] = useState<AILevels>(NIGHT_PRESETS[1]);
+  const [showCoopLobby, setShowCoopLobby] = useState(false);
+  const [soloNextAfterSecret, setSoloNextAfterSecret] = useState<number | null>(null);
+  const [soloSecretQueued, setSoloSecretQueued] = useState(false);
+
+  const coop = useCoopClient();
+  const isCoopActive = Boolean(coop.roomState && coop.roomState.phase !== 'LOBBY');
+  const prevCoopInterferenceRef = useRef<number>(0);
 
   // Core game clocks & power
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -132,6 +145,7 @@ export default function App() {
     roccoLockUntil: 0, // seconds remaining before Rocco can move after camera closes
     roccoSprintTimer: 0, // counts down when Rocco has left cove (auto-triggers sprint)
     roccoSprintActive: false, // sync guard preventing same-tick double sprint audio/timeouts
+    roccoSprintThreshold: 11,
     roccoBangCount: 0,
     doorWaitPip: 0,
     doorWaitMarga: 0,
@@ -192,6 +206,32 @@ export default function App() {
     }, 120);
   }, []);
 
+  // Trigger camera static burst when server bumps interferenceSeq in co-op (and reset between rooms!)
+  useEffect(() => {
+    if (!coop.roomState || coop.roomState.phase === 'LOBBY') {
+      prevCoopInterferenceRef.current = 0;
+      return;
+    }
+    const seq = coop.roomState.interferenceSeq;
+    if (seq > 0 && seq !== prevCoopInterferenceRef.current) {
+      prevCoopInterferenceRef.current = seq;
+      triggerInterference();
+    }
+  }, [coop.roomState, triggerInterference]);
+
+  // Enter fullscreen automatically when co-op transitions into a live night on touch devices
+  useEffect(() => {
+    if (coop.roomState?.phase === 'NIGHT_INTRO') {
+      if (
+        typeof window !== 'undefined' &&
+        (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 900)
+      ) {
+        void enterFullscreenAndLandscape();
+      }
+      setShowCoopLobby(false);
+    }
+  }, [coop.roomState?.phase]);
+
   const triggerJumpscare = useCallback((who: AnimatronicId) => {
     if (
       stateRef.current.phase === 'JUMPSCARE' ||
@@ -228,6 +268,7 @@ export default function App() {
     setLeftLightOn(false);
     setRightLightOn(false);
     setGoldenInOffice(false);
+    setSoloSecretQueued(completedNight >= 1 && completedNight <= 4);
     setPhase('WIN_6AM');
 
     setSave((prev) => {
@@ -252,66 +293,77 @@ export default function App() {
     });
   }, [clearPendingTimeouts]);
 
-  const startNight = useCallback((targetNight: number, customAI?: AILevels) => {
-    clearPendingTimeouts();
-    soundEngine.unlock();
-    if (
-      typeof window !== 'undefined' &&
-      (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 900)
-    ) {
-      void enterFullscreenAndLandscape();
-    }
-    soundEngine.stopMusicBox();
-    soundEngine.stopOfficeAmbience();
-    soundEngine.setLightBuzz(false);
+  const startNight = useCallback(
+    (targetNight: number, customAI?: AILevels, returnToNight?: number | null) => {
+      clearPendingTimeouts();
+      soundEngine.unlock();
+      if (
+        typeof window !== 'undefined' &&
+        (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 900)
+      ) {
+        void enterFullscreenAndLandscape();
+      }
+      soundEngine.stopMusicBox();
+      soundEngine.stopOfficeAmbience();
+      soundEngine.setLightBuzz(false);
 
-    setNight(targetNight);
-    setBaseAI(customAI ?? NIGHT_PRESETS[targetNight] ?? NIGHT_PRESETS[1]);
-    setElapsedSec(0);
-    setPower(100);
-    setLeftDoorClosed(false);
-    setRightDoorClosed(false);
-    setLeftLightOn(false);
-    setRightLightOn(false);
-    setLeftButtonJammed(false);
-    setRightButtonJammed(false);
-    setCameraOpen(false);
-    setActiveCam('1A');
-    setBrunoLoc('1A');
-    setPipLoc('1A');
-    setMargaLoc('1A');
-    setRoccoStage(0);
-    setRoccoSprinting(false);
-    setRoccoSprintStartedAt(null);
-    setGoldenPoster(false);
-    setGoldenInOffice(false);
-    setPowerOutEyesVisible(false);
+      const isSecret = targetNight === SECRET_NIGHT_ID;
+      setNight(targetNight);
+      setBaseAI(customAI ?? NIGHT_PRESETS[targetNight] ?? NIGHT_PRESETS[1]);
+      setElapsedSec(0);
+      setPower(100);
+      setLeftDoorClosed(false);
+      setRightDoorClosed(false);
+      setLeftLightOn(false);
+      setRightLightOn(false);
+      setLeftButtonJammed(false);
+      setRightButtonJammed(false);
+      setCameraOpen(false);
+      setActiveCam(isSecret ? '2A' : '1A');
+      setBrunoLoc('1A');
+      setPipLoc('1A');
+      setMargaLoc('1A');
+      setRoccoStage(isSecret ? 1 : 0);
+      setRoccoSprinting(false);
+      setRoccoSprintStartedAt(null);
+      setGoldenPoster(false);
+      setGoldenInOffice(false);
+      setPowerOutEyesVisible(false);
+      setSoloSecretQueued(false);
+      if (returnToNight !== undefined) {
+        setSoloNextAfterSecret(returnToNight);
+      } else if (!isSecret) {
+        setSoloNextAfterSecret(null);
+      }
 
-    timersRef.current = {
-      pipAccum: 0,
-      margaAccum: 0,
-      brunoAccum: 0,
-      roccoAccum: 0,
-      roccoLockUntil: 0,
-      roccoSprintTimer: 0,
-      roccoSprintActive: false,
-      roccoBangCount: 0,
-      doorWaitPip: 0,
-      doorWaitMarga: 0,
-      doorWaitBruno: 0,
-      officeWaitPip: 0,
-      officeWaitMarga: 0,
-      goldenTimer: 0,
-      pipScarePlayed: false,
-      margaScarePlayed: false,
-    };
+      timersRef.current = {
+        pipAccum: 0,
+        margaAccum: 0,
+        brunoAccum: 0,
+        roccoAccum: 0,
+        roccoLockUntil: 0,
+        roccoSprintTimer: 0,
+        roccoSprintActive: false,
+        roccoSprintThreshold: isSecret ? 3.5 + Math.random() * 2.2 : 11,
+        roccoBangCount: 0,
+        doorWaitPip: 0,
+        doorWaitMarga: 0,
+        doorWaitBruno: 0,
+        officeWaitPip: 0,
+        officeWaitMarga: 0,
+        goldenTimer: 0,
+        pipScarePlayed: false,
+        margaScarePlayed: false,
+      };
 
-    setPhase('NIGHT_INTRO');
-    scheduleTimeout(() => {
-      setPhase('PLAYING');
-      soundEngine.startOfficeAmbience();
-    }, 2400);
-  }, [clearPendingTimeouts, scheduleTimeout]);
+      setPhase('NIGHT_INTRO');
+      scheduleTimeout(() => {
+        setPhase('PLAYING');
+        soundEngine.startOfficeAmbience();
+      }, isSecret ? 2100 : 2400);
+    },
+    [clearPendingTimeouts, scheduleTimeout],
+  );
 
   const returnToMenu = useCallback(() => {
     clearPendingTimeouts();
@@ -403,6 +455,7 @@ export default function App() {
 
   const launchRoccoSprint = useCallback(() => {
     if (timersRef.current.roccoSprintActive || stateRef.current.roccoSprinting) return;
+    const isSecret = stateRef.current.night === SECRET_NIGHT_ID;
     timersRef.current.roccoSprintActive = true;
     setRoccoSprinting(true);
     setRoccoSprintStartedAt(Date.now());
@@ -413,14 +466,21 @@ export default function App() {
       timersRef.current.roccoSprintActive = false;
       if (stateRef.current.phase !== 'PLAYING') return;
       if (stateRef.current.leftDoorClosed) {
-        // Blocked! Bang on door & drain extra power (FNaF 1 exact penalty: 1, 6, 11, 16%)
         soundEngine.playDoorBang();
-        const drain = 1 + timersRef.current.roccoBangCount * 5;
+        const drain = isSecret
+          ? 2 + Math.min(timersRef.current.roccoBangCount, 5) * 0.5
+          : 1 + timersRef.current.roccoBangCount * 5;
         timersRef.current.roccoBangCount += 1;
         setPower((p) => Math.max(0, p - drain));
         setRoccoSprinting(false);
         setRoccoSprintStartedAt(null);
-        setRoccoStage(Math.random() < 0.5 ? 0 : 1);
+        if (isSecret) {
+          setRoccoStage(Math.random() < 0.45 ? 1 : 2);
+          timersRef.current.roccoSprintThreshold = 3.4 + Math.random() * 2.4;
+          timersRef.current.roccoAccum = 0;
+        } else {
+          setRoccoStage(Math.random() < 0.5 ? 0 : 1);
+        }
       } else {
         triggerJumpscare('rocco');
       }
@@ -451,6 +511,7 @@ export default function App() {
       }
       if (
         stateRef.current.activeCam === '2B' &&
+        stateRef.current.night !== SECRET_NIGHT_ID &&
         stateRef.current.night >= 2 &&
         stateRef.current.elapsedSec >= SECONDS_PER_HOUR * 2 &&
         Math.random() < 0.1
@@ -462,11 +523,16 @@ export default function App() {
       // Closing camera!
       soundEngine.playMonitorFlip(false);
       setCameraOpen(false);
-      // Stall Rocco briefly after closing monitor — longer if player actually checked CAM 1C!
+      // Stall Rocco briefly after closing monitor — much shorter in Secret Rocco Rush!
+      const isSecret = stateRef.current.night === SECRET_NIGHT_ID;
       timersRef.current.roccoLockUntil =
         stateRef.current.activeCam === '1C'
-          ? 2 + Math.random() * 4
-          : 0.6 + Math.random() * 1.4;
+          ? isSecret
+            ? 0.4 + Math.random() * 0.45
+            : 2 + Math.random() * 4
+          : isSecret
+            ? 0.15 + Math.random() * 0.3
+            : 0.6 + Math.random() * 1.4;
 
       // If Pip or Marga jammed the office while player watched cameras, jumpscare!
       if (stateRef.current.leftButtonJammed) {
@@ -506,6 +572,7 @@ export default function App() {
 
       if (
         cam === '2B' &&
+        stateRef.current.night !== SECRET_NIGHT_ID &&
         stateRef.current.night >= 2 &&
         stateRef.current.elapsedSec >= SECONDS_PER_HOUR * 2 &&
         !stateRef.current.goldenPoster &&
@@ -522,22 +589,51 @@ export default function App() {
     [launchRoccoSprint, triggerInterference],
   );
 
-  // Keyboard shortcuts
+  // Keep latest co-op controls in refs so keyboard listener never rebinds every server tick
+  const coopKeyRef = useRef({
+    active: isCoopActive,
+    phase: coop.roomState?.phase,
+    camOpen: Boolean(coop.myPresence?.cameraOpen),
+    toggleDoor: coop.toggleDoor,
+    toggleLight: coop.toggleLight,
+    setCamera: coop.setCamera,
+  });
+  coopKeyRef.current = {
+    active: isCoopActive,
+    phase: coop.roomState?.phase,
+    camOpen: Boolean(coop.myPresence?.cameraOpen),
+    toggleDoor: coop.toggleDoor,
+    toggleLight: coop.toggleLight,
+    setCamera: coop.setCamera,
+  };
+
+  // Keyboard shortcuts (routes to server in Online Co-op mode!)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (stateRef.current.phase !== 'PLAYING') {
+      const ck = coopKeyRef.current;
+      const currentPhase = ck.active ? ck.phase : stateRef.current.phase;
+      if (currentPhase !== 'PLAYING') {
         if (e.key.toLowerCase() === 'm') handleToggleMute();
         return;
       }
       if (e.repeat) return;
       const k = e.key.toLowerCase();
-      if (k === 'a' || k === 'q') toggleLeftDoor();
-      else if (k === 'z') toggleLeftLight();
-      else if (k === 'd' || k === 'e') toggleRightDoor();
-      else if (k === 'c') toggleRightLight();
-      else if (k === ' ' || k === 's') {
+      if (k === 'a' || k === 'q') {
+        if (ck.active) ck.toggleDoor('left');
+        else toggleLeftDoor();
+      } else if (k === 'z') {
+        if (ck.active) ck.toggleLight('left');
+        else toggleLeftLight();
+      } else if (k === 'd' || k === 'e') {
+        if (ck.active) ck.toggleDoor('right');
+        else toggleRightDoor();
+      } else if (k === 'c') {
+        if (ck.active) ck.toggleLight('right');
+        else toggleRightLight();
+      } else if (k === ' ' || k === 's') {
         e.preventDefault();
-        toggleCamera();
+        if (ck.active) ck.setCamera(!ck.camOpen);
+        else toggleCamera();
       } else if (k === 'm') handleToggleMute();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -560,19 +656,22 @@ export default function App() {
     (rightLightOn ? 1 : 0) +
     (cameraOpen ? 1 : 0);
 
-  // Main Simulation Tick (runs every 200ms while PLAYING)
+  // Main Solo Simulation Tick (runs every 200ms while PLAYING in solo mode)
   useEffect(() => {
-    if (phase !== 'PLAYING') return;
+    if (isCoopActive || phase !== 'PLAYING') return;
 
     const dt = 0.2;
     const interval = window.setInterval(() => {
       const s = stateRef.current;
       if (s.phase !== 'PLAYING') return;
 
+      const isSecret = s.night === SECRET_NIGHT_ID;
+      const secPerHour = getNightSecondsPerHour(s.night);
+
       // 1. Advance Night Clock
       const nextElapsed = s.elapsedSec + dt;
       setElapsedSec(nextElapsed);
-      const currentHour = Math.min(6, Math.floor(nextElapsed / SECONDS_PER_HOUR));
+      const currentHour = Math.min(6, Math.floor(nextElapsed / secPerHour));
       if (currentHour >= 6) {
         triggerWin6AM(s.night, s.baseAI);
         return;
@@ -586,13 +685,29 @@ export default function App() {
         (s.leftLightOn ? 1 : 0) +
         (s.rightLightOn ? 1 : 0) +
         (s.cameraOpen ? 1 : 0);
-      // 1 bar ~ 0.11%/s; 2 bars ~ 0.24%/s; 3 bars ~ 0.40%/s; 4 bars ~ 0.60%/s; 5+ bars ~ 0.85%/s
-      const drainPerSec = bars === 1 ? 0.11 : bars === 2 ? 0.24 : bars === 3 ? 0.40 : bars === 4 ? 0.60 : 0.85;
+      const drainPerSec = isSecret
+        ? bars === 1
+          ? 0.08
+          : bars === 2
+            ? 0.2
+            : bars === 3
+              ? 0.34
+              : bars === 4
+                ? 0.52
+                : 0.72
+        : bars === 1
+          ? 0.11
+          : bars === 2
+            ? 0.24
+            : bars === 3
+              ? 0.4
+              : bars === 4
+                ? 0.6
+                : 0.85;
       const nextPower = Math.max(0, s.power - drainPerSec * dt);
       setPower(nextPower);
 
       if (nextPower <= 0) {
-        // Trigger classic Power Outage sequence!
         setLeftDoorClosed(false);
         setRightDoorClosed(false);
         setLeftLightOn(false);
@@ -763,30 +878,33 @@ export default function App() {
         }
       }
 
-      // 7. Rocco el Caimán (Pirate Cove / Cueva del Pantano)
+      // 7. Rocco el Caimán (Pirate Cove / Cueva del Pantano -> strictly LEFT_DOOR!)
       const watchingCove = s.cameraOpen && s.activeCam === '1C';
       if (t.roccoLockUntil > 0) {
         t.roccoLockUntil = Math.max(0, t.roccoLockUntil - dt);
       }
       if (s.roccoStage === 3 && !s.roccoSprinting) {
         t.roccoSprintTimer += dt;
-        if (t.roccoSprintTimer >= 11) {
+        if (t.roccoSprintTimer >= t.roccoSprintThreshold) {
           launchRoccoSprint();
         }
       } else if (s.roccoStage < 3) {
         t.roccoAccum += dt;
-        if (t.roccoAccum >= 3.8) {
+        const roccoInterval = isSecret ? 1.15 : 3.8;
+        if (t.roccoAccum >= roccoInterval) {
           t.roccoAccum = 0;
-          if (
-            !watchingCove &&
-            t.roccoLockUntil <= 0 &&
-            ai.rocco > 0 &&
-            Math.floor(Math.random() * 20) + 1 <= ai.rocco
-          ) {
+          const canAdvance = isSecret
+            ? t.roccoLockUntil <= 0 && (!watchingCove || Math.random() < 0.52)
+            : !watchingCove &&
+              t.roccoLockUntil <= 0 &&
+              ai.rocco > 0 &&
+              Math.floor(Math.random() * 20) + 1 <= ai.rocco;
+          if (canAdvance) {
             setRoccoStage((prev) => {
               const next = Math.min(3, prev + 1);
               if (next === 3) {
                 timersRef.current.roccoSprintTimer = 0;
+                timersRef.current.roccoSprintThreshold = isSecret ? 3.4 + Math.random() * 2.4 : 11;
               }
               return next;
             });
@@ -796,7 +914,7 @@ export default function App() {
     }, dt * 1000);
 
     return () => window.clearInterval(interval);
-  }, [launchRoccoSprint, phase, triggerInterference, triggerJumpscare, triggerWin6AM]);
+  }, [isCoopActive, launchRoccoSprint, phase, triggerInterference, triggerJumpscare, triggerWin6AM]);
 
   // Power Outage Sequence (Bruno's music box glowing in left doorway → blackout → jumpscare)
   useEffect(() => {
@@ -821,7 +939,7 @@ export default function App() {
     const hourTick = window.setInterval(() => {
       const next = stateRef.current.elapsedSec + 1;
       setElapsedSec(next);
-      if (Math.floor(next / SECONDS_PER_HOUR) >= 6) {
+      if (Math.floor(next / getNightSecondsPerHour(stateRef.current.night)) >= 6) {
         window.clearTimeout(showEyesTimer);
         window.clearTimeout(blackoutTimer);
         window.clearTimeout(scareTimer);
@@ -839,8 +957,72 @@ export default function App() {
     };
   }, [phase, triggerJumpscare, triggerWin6AM]);
 
-  const displayHour = Math.floor(elapsedSec / SECONDS_PER_HOUR);
+  // Unified view-model seamlessly switching between Solo and authoritative Online Co-op
+  const coopState = coop.roomState;
+  const viewPhase: GamePhase =
+    isCoopActive && coopState && coopState.phase !== 'LOBBY'
+      ? (coopState.phase as GamePhase)
+      : phase;
+  const viewNight = isCoopActive && coopState ? coopState.night : night;
+  const viewElapsedSec = isCoopActive && coopState ? coopState.elapsedSec : elapsedSec;
+  const viewSecPerHour = isCoopActive && coopState
+    ? coopState.secondsPerHour
+    : getNightSecondsPerHour(night);
+  const viewPower = isCoopActive && coopState ? coopState.power : power;
+  const viewLeftDoorClosed = isCoopActive && coopState ? coopState.leftDoorClosed : leftDoorClosed;
+  const viewRightDoorClosed = isCoopActive && coopState ? coopState.rightDoorClosed : rightDoorClosed;
+  const viewLeftLightOn = isCoopActive && coopState ? coopState.leftLightOn : leftLightOn;
+  const viewRightLightOn = isCoopActive && coopState ? coopState.rightLightOn : rightLightOn;
+  const viewLeftJammed = isCoopActive && coopState ? coopState.leftButtonJammed : leftButtonJammed;
+  const viewRightJammed = isCoopActive && coopState ? coopState.rightButtonJammed : rightButtonJammed;
+  const viewCameraOpen = isCoopActive ? Boolean(coop.myPresence?.cameraOpen) : cameraOpen;
+  const viewActiveCam: CameraId = isCoopActive ? (coop.myPresence?.activeCam ?? '1A') : activeCam;
+  const viewBrunoLoc = isCoopActive && coopState ? coopState.brunoLoc : brunoLoc;
+  const viewPipLoc = isCoopActive && coopState ? coopState.pipLoc : pipLoc;
+  const viewMargaLoc = isCoopActive && coopState ? coopState.margaLoc : margaLoc;
+  const viewRoccoStage = isCoopActive && coopState ? coopState.roccoStage : roccoStage;
+  const viewRoccoSprinting = isCoopActive && coopState ? coopState.roccoSprinting : roccoSprinting;
+  const viewRoccoSprintStartedAt = isCoopActive
+    ? coop.localRoccoSprintStartedAt
+    : roccoSprintStartedAt;
+  const viewGoldenPoster = isCoopActive && coopState ? coopState.goldenPoster : goldenPoster;
+  const viewGoldenInOffice = isCoopActive && coopState ? coopState.goldenInOffice : goldenInOffice;
+  const viewPowerOutEyes = isCoopActive && coopState ? coopState.powerOutEyesVisible : powerOutEyesVisible;
+  const viewAttacker = isCoopActive && coopState ? coopState.attacker : attacker;
+
+  const anyCoopCam = Boolean(
+    coopState?.players.p1?.cameraOpen || coopState?.players.p2?.cameraOpen,
+  );
+  const bothCoopCams = Boolean(
+    coopState?.players.p1?.cameraOpen && coopState?.players.p2?.cameraOpen,
+  );
+  const viewUsageBars = isCoopActive
+    ? 1 +
+      (viewLeftDoorClosed ? 1 : 0) +
+      (viewRightDoorClosed ? 1 : 0) +
+      (viewLeftLightOn ? 1 : 0) +
+      (viewRightLightOn ? 1 : 0) +
+      (anyCoopCam ? 1 : 0) +
+      (bothCoopCams ? 1 : 0)
+    : usageBars;
+
+  const displayHour = Math.floor(viewElapsedSec / viewSecPerHour);
   const hourLabel = displayHour === 0 ? '12 AM' : `${displayHour} AM`;
+
+  const partnerTag = coop.role === 'p1' ? 'J2' : 'J1';
+  const partnerCam =
+    isCoopActive && coop.partnerPresence?.connected && coop.partnerPresence.cameraOpen
+      ? coop.partnerPresence.activeCam
+      : null;
+  const partnerStatusLabel = (() => {
+    if (!isCoopActive) return null;
+    const p = coop.partnerPresence;
+    if (!p || !p.connected) return `${partnerTag}: esperando`;
+    if (p.cameraOpen) return `${partnerTag}: CAM ${p.activeCam}`;
+    if (p.panX < 0.34) return `${partnerTag}: mirando izq`;
+    if (p.panX > 0.66) return `${partnerTag}: mirando der`;
+    return `${partnerTag}: oficina`;
+  })();
 
   return (
     <main
@@ -848,54 +1030,91 @@ export default function App() {
       onTouchStart={() => soundEngine.unlock()}
     >
       {/* ========== TITLE MENU ========== */}
-      {phase === 'TITLE_MENU' && (
+      {viewPhase === 'TITLE_MENU' && (
         <TitleScreen
           save={save}
           muted={muted}
           isFullscreen={isFullscreen}
           onToggleMute={handleToggleMute}
           onToggleFullscreen={handleToggleFullscreen}
-          onStartNight={startNight}
+          onStartNight={(n, ai) => startNight(n, ai)}
+          onOpenCoop={() => setShowCoopLobby(true)}
+          onStartSecretNight={() => startNight(SECRET_NIGHT_ID, undefined, null)}
+        />
+      )}
+
+      {/* ========== ONLINE CO-OP LOBBY MODAL ========== */}
+      {(showCoopLobby || (coop.roomState && coop.roomState.phase === 'LOBBY')) && (
+        <CoopLobbyModal
+          connecting={coop.connecting}
+          role={coop.role}
+          roomState={coop.roomState}
+          errorMsg={coop.errorMsg}
+          onClearError={coop.clearError}
+          onCreateRoom={() => void coop.createRoom()}
+          onJoinRoom={(code) => void coop.joinRoom(code)}
+          onStartGame={(n) => coop.startGame(n)}
+          onStartSecretNight={() => coop.startSecretNight(null)}
+          onClose={() => {
+            setShowCoopLobby(false);
+            coop.disconnect();
+          }}
         />
       )}
 
       {/* ========== ACTIVE SECURITY OFFICE (PLAYING / POWER_OUT) ========== */}
-      {(phase === 'PLAYING' || phase === 'POWER_OUT') && (
+      {(viewPhase === 'PLAYING' || viewPhase === 'POWER_OUT') && (
         <>
           <SecurityOffice
-            leftDoorClosed={leftDoorClosed}
-            rightDoorClosed={rightDoorClosed}
-            leftLightOn={leftLightOn}
-            rightLightOn={rightLightOn}
-            leftButtonJammed={leftButtonJammed}
-            rightButtonJammed={rightButtonJammed}
-            pipLoc={pipLoc}
-            margaLoc={margaLoc}
-            brunoLoc={brunoLoc}
-            goldenInOffice={goldenInOffice}
-            powerOut={phase === 'POWER_OUT'}
-            powerOutEyesVisible={powerOutEyesVisible}
-            panDisabled={cameraOpen}
-            onToggleLeftDoor={toggleLeftDoor}
-            onToggleRightDoor={toggleRightDoor}
-            onToggleLeftLight={toggleLeftLight}
-            onToggleRightLight={toggleRightLight}
-            onNoseHonk={() => soundEngine.playNoseHonk()}
+            leftDoorClosed={viewLeftDoorClosed}
+            rightDoorClosed={viewRightDoorClosed}
+            leftLightOn={viewLeftLightOn}
+            rightLightOn={viewRightLightOn}
+            leftButtonJammed={viewLeftJammed}
+            rightButtonJammed={viewRightJammed}
+            pipLoc={viewPipLoc}
+            margaLoc={viewMargaLoc}
+            brunoLoc={viewBrunoLoc}
+            goldenInOffice={viewGoldenInOffice}
+            powerOut={viewPhase === 'POWER_OUT'}
+            powerOutEyesVisible={viewPowerOutEyes}
+            panDisabled={viewCameraOpen}
+            roccoSprinting={viewRoccoSprinting}
+            onToggleLeftDoor={() =>
+              isCoopActive ? coop.toggleDoor('left') : toggleLeftDoor()
+            }
+            onToggleRightDoor={() =>
+              isCoopActive ? coop.toggleDoor('right') : toggleRightDoor()
+            }
+            onToggleLeftLight={() =>
+              isCoopActive ? coop.toggleLight('left') : toggleLeftLight()
+            }
+            onToggleRightLight={() =>
+              isCoopActive ? coop.toggleLight('right') : toggleRightLight()
+            }
+            onNoseHonk={() =>
+              isCoopActive ? coop.noseHonk() : soundEngine.playNoseHonk()
+            }
+            onPanChange={isCoopActive ? coop.setPan : undefined}
           />
 
           {/* ========== CCTV CAMERA TABLET ========== */}
-          {cameraOpen && phase === 'PLAYING' && (
+          {viewCameraOpen && viewPhase === 'PLAYING' && (
             <CameraMonitor
-              activeCam={activeCam}
-              onSelectCam={handleSelectCam}
-              brunoLoc={brunoLoc}
-              pipLoc={pipLoc}
-              margaLoc={margaLoc}
-              roccoStage={roccoStage}
-              roccoSprinting={roccoSprinting}
-              roccoSprintStartedAt={roccoSprintStartedAt}
-              goldenPoster={goldenPoster}
+              activeCam={viewActiveCam}
+              onSelectCam={(cam) =>
+                isCoopActive ? coop.selectCam(cam) : handleSelectCam(cam)
+              }
+              brunoLoc={viewBrunoLoc}
+              pipLoc={viewPipLoc}
+              margaLoc={viewMargaLoc}
+              roccoStage={viewRoccoStage}
+              roccoSprinting={viewRoccoSprinting}
+              roccoSprintStartedAt={viewRoccoSprintStartedAt}
+              goldenPoster={viewGoldenPoster}
               interferenceBurst={interferenceBurst}
+              partnerCam={partnerCam}
+              partnerTag={partnerTag}
             />
           )}
 
@@ -903,60 +1122,83 @@ export default function App() {
           <div aria-hidden="true" className="crt-scanlines fixed inset-0 z-30 pointer-events-none opacity-35" />
 
           {/* ========== MINIMAL DIEGETIC HUD (Hidden during Power Outage) ========== */}
-          {phase === 'PLAYING' && (
+          {viewPhase === 'PLAYING' && (
             <>
               {/* Top-Right Clock & Night Number */}
               <div className="fixed top-[max(10px,env(safe-area-inset-top))] right-[max(14px,env(safe-area-inset-right))] sm:top-6 sm:right-8 z-40 text-right pointer-events-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
                 <p className="font-crt text-4xl sm:text-6xl [@media(max-height:460px)]:text-4xl leading-none tabular-nums tracking-wider text-white">
                   {hourLabel}
                 </p>
-                <p className="font-crt text-xl sm:text-3xl [@media(max-height:460px)]:text-lg leading-none tracking-wide text-neutral-200 mt-0.5 sm:mt-1">
-                  {night === 7 ? 'Personalizada' : `Noche ${night}`}
+                <p
+                  className={`font-crt text-xl sm:text-3xl [@media(max-height:460px)]:text-lg leading-none tracking-wide mt-0.5 sm:mt-1 ${
+                    viewNight === SECRET_NIGHT_ID ? 'text-red-300 animate-light-flicker' : 'text-neutral-200'
+                  }`}
+                >
+                  {getNightLabel(viewNight, true)}
                 </p>
               </div>
 
-              {/* Tactile Audio & Fullscreen Controls Top-Left */}
+              {/* Tactile Audio, Fullscreen & Co-op Partner Status Top-Left */}
               <div
-                className={`fixed top-[max(12px,env(safe-area-inset-top))] sm:top-5 z-40 flex items-center gap-2 ${
-                  cameraOpen
+                className={`fixed top-[max(12px,env(safe-area-inset-top))] sm:top-5 z-40 flex flex-col items-start gap-1.5 ${
+                  viewCameraOpen
                     ? 'left-[max(106px,calc(96px+env(safe-area-inset-left)))] sm:left-40'
                     : 'left-[max(12px,env(safe-area-inset-left))] sm:left-5'
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={handleToggleMute}
-                  aria-label={muted ? 'Activar sonido' : 'Silenciar sonido'}
-                  className="push-btn-3d relative flex items-center gap-1.5 font-mono text-xs text-white/85 bg-gradient-to-b from-[#33383e] to-[#191d20] hover:brightness-115 border border-white/30 p-2 sm:px-3 sm:py-1.5 cursor-pointer touch-manipulation"
-                >
-                  {muted ? <VolumeX className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <Volume2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
-                  <span className="hidden md:inline">{muted ? 'Mudo' : 'Audio'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleToggleFullscreen}
-                  aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
-                  className="push-btn-3d relative flex items-center gap-1.5 font-mono text-xs text-white/85 bg-gradient-to-b from-[#33383e] to-[#191d20] hover:brightness-115 border border-white/30 p-2 sm:px-3 sm:py-1.5 cursor-pointer touch-manipulation"
-                >
-                  {isFullscreen ? <Minimize className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <Maximize className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleToggleMute}
+                    aria-label={muted ? 'Activar sonido' : 'Silenciar sonido'}
+                    className="push-btn-3d relative flex items-center gap-1.5 font-mono text-xs text-white/85 bg-gradient-to-b from-[#33383e] to-[#191d20] hover:brightness-115 border border-white/30 p-2 sm:px-3 sm:py-1.5 cursor-pointer touch-manipulation"
+                  >
+                    {muted ? <VolumeX className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <Volume2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
+                    <span className="hidden md:inline">{muted ? 'Mudo' : 'Audio'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleFullscreen}
+                    aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+                    className="push-btn-3d relative flex items-center gap-1.5 font-mono text-xs text-white/85 bg-gradient-to-b from-[#33383e] to-[#191d20] hover:brightness-115 border border-white/30 p-2 sm:px-3 sm:py-1.5 cursor-pointer touch-manipulation"
+                  >
+                    {isFullscreen ? <Minimize className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <Maximize className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
+                  </button>
+                </div>
+
+                {/* Compact Online Co-op Partner Status */}
+                {isCoopActive && partnerStatusLabel && (
+                  <div className="pointer-events-none flex items-center gap-1.5 px-2 py-0.5 bg-black/75 border border-sky-400/50 text-sky-200 font-mono text-[10px] sm:text-xs shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+                    <Users className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span className="font-bold text-amber-200">{coopState?.roomCode}</span>
+                    <span aria-hidden="true" className="opacity-45">·</span>
+                    <span>{partnerStatusLabel}</span>
+                  </div>
+                )}
               </div>
+
+              {/* Brief co-op join/leave notification */}
+              {coop.noticeMsg && (
+                <div className="fixed top-[max(14px,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 pointer-events-none px-3.5 py-1.5 bg-black/88 border border-amber-300/60 font-mono text-[11px] sm:text-xs text-amber-100 shadow-lg">
+                  {coop.noticeMsg}
+                </div>
+              )}
 
               {/* Bottom-Left Power Percentage & Beveled Usage Bars */}
               <div className="fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(14px,env(safe-area-inset-left))] sm:bottom-6 sm:left-8 z-40 pointer-events-none drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
                 <p className="font-crt text-2xl sm:text-4xl [@media(max-height:460px)]:text-2xl leading-none tabular-nums text-white">
                   Energía:{' '}
-                  <span className={power <= 15 ? 'text-red-400 animate-pulse' : 'text-white'}>
-                    {Math.ceil(power)}%
+                  <span className={viewPower <= 15 ? 'text-red-400 animate-pulse' : 'text-white'}>
+                    {Math.ceil(viewPower)}%
                   </span>
                 </p>
                 <div className="flex items-center gap-1.5 sm:gap-2 mt-1 sm:mt-1.5">
                   <span className="font-crt text-lg sm:text-3xl [@media(max-height:460px)]:text-lg leading-none text-white">
                     Uso:
                   </span>
-                  <div className="flex items-center gap-1 sm:gap-1.5" aria-label={`Uso energético nivel ${usageBars}`}>
+                  <div className="flex items-center gap-1 sm:gap-1.5" aria-label={`Uso energético nivel ${viewUsageBars}`}>
                     {[1, 2, 3, 4, 5].map((lvl) => {
-                      const active = lvl <= usageBars;
+                      const active = lvl <= viewUsageBars;
                       const barStyle =
                         lvl <= 1
                           ? 'bg-gradient-to-b from-[#55eb7c] to-[#1a963b] shadow-[0_0_10px_rgba(37,196,79,0.75)]'
@@ -981,19 +1223,23 @@ export default function App() {
               {/* Compact Tactile Camera Monitor Flip Bar */}
               <button
                 type="button"
-                onClick={toggleCamera}
-                aria-pressed={cameraOpen}
+                onClick={() =>
+                  isCoopActive
+                    ? coop.setCamera(!viewCameraOpen)
+                    : toggleCamera()
+                }
+                aria-pressed={viewCameraOpen}
                 className="push-btn-3d fixed bottom-[max(10px,env(safe-area-inset-bottom))] sm:bottom-4 [@media(max-height:460px)]:bottom-[max(8px,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[34vw] min-w-[190px] sm:w-[52vw] max-w-[440px] [@media(max-height:460px)]:w-[34vw] [@media(max-height:460px)]:max-w-[260px] h-11 sm:h-[52px] [@media(max-height:460px)]:h-10 bg-gradient-to-b from-[#494f56]/92 via-[#2e3338]/92 to-[#1c2024]/95 hover:brightness-115 border-2 border-white/80 flex items-center justify-center gap-2 sm:gap-3 cursor-pointer backdrop-blur-[2px] touch-manipulation focus-visible:outline-2 focus-visible:outline-white"
               >
-                <span aria-hidden="true" className="hidden sm:inline font-mono text-xs text-white/60 tracking-widest">
-                  {cameraOpen ? '▼▼' : '▲▲'}
+                <span aria-hidden="true" className="hidden sm:inline [@media(max-height:460px)]:hidden font-mono text-xs text-white/60 tracking-widest">
+                  {viewCameraOpen ? '▼▼' : '▲▲'}
                 </span>
                 <Video className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow" aria-hidden="true" />
                 <span className="font-crt text-xl sm:text-3xl [@media(max-height:460px)]:text-xl tracking-widest text-white drop-shadow whitespace-nowrap">
-                  {cameraOpen ? 'BAJAR CÁMARAS' : 'CÁMARAS'}
+                  {viewCameraOpen ? 'BAJAR CÁMARAS' : 'CÁMARAS'}
                 </span>
-                <span aria-hidden="true" className="hidden sm:inline font-mono text-xs text-white/60 tracking-widest">
-                  {cameraOpen ? '▼▼' : '▲▲'}
+                <span aria-hidden="true" className="hidden sm:inline [@media(max-height:460px)]:hidden font-mono text-xs text-white/60 tracking-widest">
+                  {viewCameraOpen ? '▼▼' : '▲▲'}
                 </span>
               </button>
             </>
@@ -1002,21 +1248,102 @@ export default function App() {
       )}
 
       {/* ========== FULLSCREEN STATE OVERLAYS ========== */}
-      {phase === 'NIGHT_INTRO' && <NightIntroOverlay night={night} />}
-      {phase === 'JUMPSCARE' && <JumpscareOverlay attacker={attacker} />}
-      {phase === 'WIN_6AM' && (
-        <Win6AMOverlay
-          night={night}
-          onContinue={() => startNight(night + 1)}
-          onMenu={returnToMenu}
+      {viewPhase === 'NIGHT_INTRO' && <NightIntroOverlay night={viewNight} />}
+      {viewPhase === 'SECRET_INTERMISSION' && (
+        <SecretIntermissionOverlay
+          isCoop={isCoopActive}
+          onEnter={() => {
+            if (isCoopActive) {
+              coop.startSecretNight(coopState?.nextNightAfterSecret);
+            } else {
+              startNight(SECRET_NIGHT_ID, undefined, soloNextAfterSecret);
+            }
+          }}
+          onSkip={() => {
+            if (isCoopActive) {
+              const target = coopState?.nextNightAfterSecret;
+              if (target) coop.startGame(target);
+              else coop.returnToLobby();
+            } else {
+              const target = soloNextAfterSecret;
+              setSoloNextAfterSecret(null);
+              if (target) startNight(target);
+              else returnToMenu();
+            }
+          }}
         />
       )}
-      {phase === 'GAME_OVER' && (
+      {viewPhase === 'JUMPSCARE' && <JumpscareOverlay attacker={viewAttacker} />}
+      {viewPhase === 'WIN_6AM' && (
+        <Win6AMOverlay
+          night={viewNight}
+          hasNextNight={
+            isCoopActive
+              ? Boolean(
+                  coopState?.secretIntermissionQueued ||
+                    (viewNight === SECRET_NIGHT_ID && coopState?.nextNightAfterSecret) ||
+                    viewNight < 6,
+                )
+              : Boolean(
+                  soloSecretQueued ||
+                    (viewNight === SECRET_NIGHT_ID && soloNextAfterSecret) ||
+                    viewNight < 6,
+                )
+          }
+          continueLabel={
+            isCoopActive
+              ? coopState?.secretIntermissionQueued
+                ? 'Continuar'
+                : viewNight === SECRET_NIGHT_ID && coopState?.nextNightAfterSecret
+                  ? `Noche ${coopState.nextNightAfterSecret}`
+                  : 'Siguiente noche'
+              : viewNight === SECRET_NIGHT_ID && soloNextAfterSecret
+                ? `Noche ${soloNextAfterSecret}`
+                : 'Siguiente noche'
+          }
+          menuLabel={isCoopActive ? 'Volver a sala' : 'Menú principal'}
+          onContinue={() => {
+            if (isCoopActive) {
+              coop.continueNext();
+            } else if (soloSecretQueued) {
+              setSoloNextAfterSecret(night + 1);
+              setSoloSecretQueued(false);
+              soundEngine.playStaticBurst(0.5);
+              setPhase('SECRET_INTERMISSION');
+            } else if (night === SECRET_NIGHT_ID && soloNextAfterSecret) {
+              startNight(soloNextAfterSecret, undefined, null);
+            } else {
+              startNight(night + 1);
+            }
+          }}
+          onMenu={() => {
+            if (isCoopActive) {
+              coop.returnToLobby();
+            } else {
+              returnToMenu();
+            }
+          }}
+        />
+      )}
+      {viewPhase === 'GAME_OVER' && (
         <GameOverOverlay
-          attacker={attacker}
-          night={night}
-          onRetry={() => startNight(night, night === 7 ? baseAI : undefined)}
-          onMenu={returnToMenu}
+          attacker={viewAttacker}
+          night={viewNight}
+          menuLabel={isCoopActive ? 'Sala' : 'Menú'}
+          onRetry={() => {
+            if (isCoopActive) {
+              coop.retryNight();
+            } else {
+              startNight(night, night === 7 ? baseAI : undefined, soloNextAfterSecret);
+            }
+          }}
+          onMenu={() => {
+            if (isCoopActive) {
+              coop.returnToLobby();
+            } else {
+              returnToMenu();
+            }
+          }}
         />
       )}
 

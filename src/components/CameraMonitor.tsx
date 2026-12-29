@@ -23,6 +23,8 @@ interface CameraMonitorProps {
   roccoSprintStartedAt: number | null;
   goldenPoster: boolean;
   interferenceBurst: boolean;
+  partnerCam?: CameraId | null;
+  partnerTag?: string;
 }
 
 /**
@@ -41,6 +43,8 @@ export function CameraMonitor({
   roccoSprintStartedAt,
   goldenPoster,
   interferenceBurst,
+  partnerCam = null,
+  partnerTag = 'J2',
 }: CameraMonitorProps) {
   const camInfo = CAMERA_MAP[activeCam];
   const [roccoFrameIdx, setRoccoFrameIdx] = useState(0);
@@ -696,13 +700,14 @@ export function CameraMonitor({
           {/* Tactile Camera Selector Buttons (razor-sharp ABOVE static noise!) */}
           {CAMERAS.map((cam) => {
             const isSelected = activeCam === cam.id;
+            const isPartnerHere = partnerCam === cam.id;
             return (
               <button
                 key={cam.id}
                 type="button"
                 onClick={() => onSelectCam(cam.id)}
                 aria-pressed={isSelected}
-                title={cam.name}
+                title={isPartnerHere ? `${cam.name} (${partnerTag} mirando)` : cam.name}
                 style={{
                   left: `${cam.mapX}%`,
                   top: `${cam.mapY}%`,
@@ -712,11 +717,21 @@ export function CameraMonitor({
                 className={`absolute flex flex-col items-center justify-center rounded-[2px] border-2 font-mono text-[10px] sm:text-[11px] font-bold leading-[1.02] transition-colors duration-75 touch-manipulation cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-white shadow-[0_3px_10px_rgba(0,0,0,0.9)] ${
                   isSelected
                     ? 'bg-gradient-to-b from-[#96e33d] to-[#569419] border-white text-black shadow-[0_0_16px_rgba(130,210,48,0.9)]'
-                    : 'bg-gradient-to-b from-[#3d444b] to-[#1e2226] border-white/85 text-white hover:from-[#566069] hover:to-[#2f353c]'
+                    : isPartnerHere
+                      ? 'bg-gradient-to-b from-[#2f6f9e] to-[#173d59] border-sky-300 text-white shadow-[0_0_14px_rgba(56,189,248,0.75)]'
+                      : 'bg-gradient-to-b from-[#3d444b] to-[#1e2226] border-white/85 text-white hover:from-[#566069] hover:to-[#2f353c]'
                 }`}
               >
                 <span>CAM</span>
                 <span>{cam.id}</span>
+                {isPartnerHere && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-2 -right-1.5 bg-sky-400 text-black text-[8px] font-bold px-1 leading-tight rounded-[2px] border border-white/80 shadow"
+                  >
+                    {partnerTag}
+                  </span>
+                )}
               </button>
             );
           })}

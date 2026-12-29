@@ -18,11 +18,13 @@ interface SecurityOfficeProps {
   powerOut: boolean;
   powerOutEyesVisible: boolean;
   panDisabled: boolean;
+  roccoSprinting?: boolean;
   onToggleLeftDoor: () => void;
   onToggleRightDoor: () => void;
   onToggleLeftLight: () => void;
   onToggleRightLight: () => void;
   onNoseHonk: () => void;
+  onPanChange?: (panX: number) => void;
 }
 
 const DUST_MOTES = [
@@ -156,7 +158,7 @@ function IndustrialSwitchPanel({
           <span className="font-mono text-[7.5px] sm:text-[8.5px] leading-none opacity-90">
             {jammed ? 'TRABADA' : doorClosed ? 'CERRADA' : 'ABIERTA'}
           </span>
-          <span className="hidden sm:inline absolute -bottom-2 right-1 text-[8px] font-mono bg-black/90 border border-white/25 px-1 text-neutral-300 leading-tight">
+          <span className="hidden sm:inline [@media(pointer:coarse)]:hidden absolute -bottom-2 right-1 text-[8px] font-mono bg-black/90 border border-white/25 px-1 text-neutral-300 leading-tight">
             {doorKey}
           </span>
         </button>
@@ -181,7 +183,7 @@ function IndustrialSwitchPanel({
           <span className="font-mono text-[7.5px] sm:text-[8.5px] leading-none opacity-90">
             {jammed ? 'ERROR' : lightOn ? 'ON' : 'OFF'}
           </span>
-          <span className="hidden sm:inline absolute -bottom-2 right-1 text-[8px] font-mono bg-black/90 border border-white/25 px-1 text-neutral-300 leading-tight">
+          <span className="hidden sm:inline [@media(pointer:coarse)]:hidden absolute -bottom-2 right-1 text-[8px] font-mono bg-black/90 border border-white/25 px-1 text-neutral-300 leading-tight">
             {lightKey}
           </span>
         </button>
@@ -349,15 +351,20 @@ export function SecurityOffice({
   powerOut,
   powerOutEyesVisible,
   panDisabled,
+  roccoSprinting = false,
   onToggleLeftDoor,
   onToggleRightDoor,
   onToggleLeftLight,
   onToggleRightLight,
   onNoseHonk,
+  onPanChange,
 }: SecurityOfficeProps) {
   const [panX, setPanX] = useState(0.5); // 0 = full left, 1 = full right
   const targetPanRef = useRef(0.5);
   const currentPanRef = useRef(0.5);
+  const lastReportedPanRef = useRef(0.5);
+  const onPanChangeRef = useRef(onPanChange);
+  onPanChangeRef.current = onPanChange;
   const [honkFlash, setHonkFlash] = useState(false);
   const [impactShake, setImpactShake] = useState(false);
 
@@ -388,6 +395,13 @@ export function SecurityOffice({
       if (Math.abs(diff) > 0.0005) {
         currentPanRef.current += diff * 0.14;
         setPanX(currentPanRef.current);
+        if (
+          onPanChangeRef.current &&
+          Math.abs(currentPanRef.current - lastReportedPanRef.current) >= 0.18
+        ) {
+          lastReportedPanRef.current = currentPanRef.current;
+          onPanChangeRef.current(currentPanRef.current);
+        }
       }
       raf = window.requestAnimationFrame(step);
     };
@@ -502,7 +516,7 @@ export function SecurityOffice({
   return (
     <div
       className={`relative w-full h-full overflow-hidden bg-black select-none touch-none ${
-        impactShake ? 'animate-door-impact' : ''
+        impactShake ? 'animate-door-impact' : roccoSprinting && !powerOut ? 'animate-rocco-cam-shake' : ''
       }`}
       onMouseMove={handleMouseMove}
       onTouchStart={handleTouchStart}
@@ -649,6 +663,14 @@ export function SecurityOffice({
                 : 'bg-black/78'
             }`}
           />
+
+          {/* Subtle urgent red flicker in the left hallway when Rocco is actively sprinting! */}
+          {roccoSprinting && !powerOut && !leftDoorClosed && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,rgba(220,38,38,0.42),rgba(120,0,0,0.18)_60%,transparent_90%)] animate-rocco-strobe pointer-events-none"
+            />
+          )}
 
           {/* Volumetric Pip el Coyote peering into the left doorway */}
           {leftLightOn && !powerOut && !leftDoorClosed && pipAtLeft && (

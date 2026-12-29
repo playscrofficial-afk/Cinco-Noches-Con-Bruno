@@ -1,16 +1,86 @@
 import { useEffect, useState } from 'react';
 import { GAME_ASSETS } from '../game/assets';
-import { ANIMATRONIC_INFO, AnimatronicId } from '../game/types';
+import { ANIMATRONIC_INFO, AnimatronicId, SECRET_NIGHT_ID, getNightLabel } from '../game/types';
 import { StaticNoiseCanvas } from './StaticNoiseCanvas';
 
 export function NightIntroOverlay({ night }: { night: number }) {
+  const isSecret = night === SECRET_NIGHT_ID;
   return (
     <div className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center text-white text-center px-6">
-      <p className="font-crt text-6xl sm:text-7xl tracking-widest">12:00 AM</p>
-      <p className="font-crt text-4xl sm:text-5xl tracking-wider text-neutral-300 mt-3">
-        {night === 7 ? 'Noche Personalizada' : `Noche ${night}`}
+      <p
+        className={`font-crt text-6xl sm:text-7xl tracking-widest ${
+          isSecret ? 'text-red-400 animate-light-flicker' : ''
+        }`}
+      >
+        12:00 AM
       </p>
+      <p
+        className={`font-crt text-3xl sm:text-5xl tracking-wider mt-3 ${
+          isSecret ? 'text-red-200' : 'text-neutral-300'
+        }`}
+      >
+        {getNightLabel(night)}
+      </p>
+      {isSecret && (
+        <p className="font-mono text-xs sm:text-sm text-red-300/85 mt-4 tracking-wide uppercase">
+          ¡Vigila y cierra la puerta izquierda!
+        </p>
+      )}
       <div aria-hidden="true" className="crt-scanlines fixed inset-0" />
+    </div>
+  );
+}
+
+export function SecretIntermissionOverlay({
+  onEnter,
+  onSkip,
+  isCoop,
+}: {
+  onEnter: () => void;
+  onSkip?: () => void;
+  isCoop?: boolean;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center text-white text-center px-6 overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(140,18,18,0.38),rgba(0,0,0,0.96)_72%)] animate-light-flicker"
+      />
+      <StaticNoiseCanvas opacity={0.34} intensity={1.2} className="z-0" />
+      <div aria-hidden="true" className="crt-scanlines fixed inset-0 z-10" />
+
+      <div className="relative z-20 max-w-lg flex flex-col items-center">
+        <p className="font-mono text-xs sm:text-sm tracking-[0.28em] text-red-300/90 uppercase">
+          Señal interceptada
+        </p>
+        <h2 className="font-display text-5xl sm:text-7xl font-bold tracking-wider text-white mt-2 drop-shadow-[0_0_24px_rgba(220,38,38,0.75)] animate-light-flicker">
+          FURIA DE ROCCO
+        </h2>
+        <p className="font-mono text-xs sm:text-sm text-neutral-200 mt-4 leading-relaxed">
+          Algo salió mal entre turnos. Rocco no para de correr sin descanso{' '}
+          <span className="text-red-300 font-semibold">por la puerta izquierda</span>.
+          {isCoop ? ' Coordínense para cerrarla a tiempo.' : ' Reacciona rápido para sobrevivir.'}
+        </p>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 mt-7">
+          <button
+            type="button"
+            onClick={onEnter}
+            className="push-btn-3d relative px-7 py-3 bg-gradient-to-b from-red-500 to-red-800 border border-red-200 text-white font-crt text-2xl sm:text-3xl tracking-wider hover:brightness-115 cursor-pointer touch-manipulation"
+          >
+            Sobrevivir
+          </button>
+          {onSkip && (
+            <button
+              type="button"
+              onClick={onSkip}
+              className="push-btn-3d relative px-6 py-3 bg-gradient-to-b from-[#3d4349] to-[#1f2326] border border-white/40 text-white font-crt text-2xl sm:text-3xl tracking-wider hover:brightness-115 cursor-pointer touch-manipulation"
+            >
+              Saltar
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -152,10 +222,16 @@ export function Win6AMOverlay({
   night,
   onContinue,
   onMenu,
+  continueLabel,
+  menuLabel,
+  hasNextNight,
 }: {
   night: number;
   onContinue: () => void;
   onMenu: () => void;
+  continueLabel?: string;
+  menuLabel?: string;
+  hasNextNight?: boolean;
 }) {
   const [switched, setSwitched] = useState(false);
 
@@ -164,7 +240,7 @@ export function Win6AMOverlay({
     return () => window.clearTimeout(t);
   }, []);
 
-  const hasNextNight = night < 6;
+  const showContinue = hasNextNight ?? night < 6;
 
   return (
     <div className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center text-white text-center px-6">
@@ -181,22 +257,24 @@ export function Win6AMOverlay({
       {switched && (
         <div className="mt-8 flex flex-col items-center gap-6">
           <p className="font-mono text-sm sm:text-base text-amber-200/90 tracking-wide">
-            {night === 5
-              ? '¡Sobreviviste las cinco noches! Cheque semanal desbloqueado.'
-              : night === 6
-                ? '¡Completaste la Noche 6!'
-                : night === 7
-                  ? '¡Completaste la Noche Personalizada!'
-                  : `¡Noche ${night} superada!`}
+            {night === SECRET_NIGHT_ID
+              ? '¡Sobreviviste a la Furia de Rocco!'
+              : night === 5
+                ? '¡Sobreviviste las cinco noches! Cheque semanal desbloqueado.'
+                : night === 6
+                  ? '¡Completaste la Noche 6!'
+                  : night === 7
+                    ? '¡Completaste la Noche Personalizada!'
+                    : `¡Noche ${night} superada!`}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
-            {hasNextNight && (
+            {showContinue && (
               <button
                 type="button"
                 onClick={onContinue}
                 className="push-btn-3d relative px-6 sm:px-7 py-3 bg-gradient-to-b from-white to-neutral-300 text-black font-crt text-2xl sm:text-3xl tracking-wider border border-white hover:brightness-105 cursor-pointer touch-manipulation"
               >
-                Siguiente noche
+                {continueLabel ?? 'Siguiente noche'}
               </button>
             )}
             <button
@@ -204,7 +282,7 @@ export function Win6AMOverlay({
               onClick={onMenu}
               className="push-btn-3d relative px-6 sm:px-7 py-3 bg-gradient-to-b from-[#3d4349] to-[#1f2326] border border-white/40 text-white font-crt text-2xl sm:text-3xl tracking-wider hover:brightness-115 cursor-pointer touch-manipulation"
             >
-              Menú principal
+              {menuLabel ?? 'Menú principal'}
             </button>
           </div>
         </div>
@@ -220,11 +298,13 @@ export function GameOverOverlay({
   night,
   onRetry,
   onMenu,
+  menuLabel,
 }: {
   attacker: AnimatronicId;
   night: number;
   onRetry: () => void;
   onMenu: () => void;
+  menuLabel?: string;
 }) {
   return (
     <div className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center text-white text-center px-6">
@@ -237,8 +317,8 @@ export function GameOverOverlay({
           FIN DEL JUEGO
         </h2>
         <p className="font-mono text-sm text-neutral-300 mt-4">
-          {ANIMATRONIC_INFO[attacker].name} te atrapó en la{' '}
-          {night === 7 ? 'Noche Personalizada' : `Noche ${night}`}.
+          {ANIMATRONIC_INFO[attacker].name} te atrapó en{' '}
+          {getNightLabel(night)}.
         </p>
 
         <div className="flex flex-col sm:flex-row items-center gap-3 mt-8 w-full">
@@ -254,7 +334,7 @@ export function GameOverOverlay({
             onClick={onMenu}
             className="push-btn-3d relative w-full sm:flex-1 px-6 py-3 bg-gradient-to-b from-[#3d4349] to-[#1f2326] border border-white/40 text-white font-crt text-3xl tracking-wider hover:brightness-115 cursor-pointer"
           >
-            Menú
+            {menuLabel ?? 'Menú'}
           </button>
         </div>
       </div>

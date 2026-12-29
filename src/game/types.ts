@@ -5,6 +5,7 @@ export type GamePhase =
   | 'POWER_OUT'
   | 'JUMPSCARE'
   | 'WIN_6AM'
+  | 'SECRET_INTERMISSION'
   | 'GAME_OVER';
 
 export type AnimatronicId = 'bruno' | 'pip' | 'marga' | 'rocco' | 'dorado';
@@ -120,10 +121,36 @@ export const NIGHT_PRESETS: Record<number, AILevels> = {
   4: { bruno: 2, pip: 3, marga: 5, rocco: 5 },
   5: { bruno: 3, pip: 6, marga: 7, rocco: 7 },
   6: { bruno: 4, pip: 10, marga: 12, rocco: 14 },
+  8: { bruno: 0, pip: 0, marga: 0, rocco: 20 }, // Noche Secreta · Furia de Rocco (solo puerta izquierda)
 };
+
+export const SECRET_NIGHT_ID = 8;
+
+/** Exact seconds per in-game hour (48s * 6 = 4m 48s full night — tense and completable in one sitting) */
+export const SECONDS_PER_HOUR = 48;
+
+/** Secret Rocco Rush Night: 26s * 6 = 2m 36s of non-stop left-door chaos */
+export const SECRET_ROCCO_SECONDS_PER_HOUR = 26;
+
+export function getNightSecondsPerHour(night: number): number {
+  return night === SECRET_NIGHT_ID ? SECRET_ROCCO_SECONDS_PER_HOUR : SECONDS_PER_HOUR;
+}
+
+export function getNightLabel(night: number, compact = false): string {
+  if (night === SECRET_NIGHT_ID) {
+    return compact ? 'Furia de Rocco' : 'Noche Secreta · Furia de Rocco';
+  }
+  if (night === 7) {
+    return compact ? 'Personalizada' : 'Noche Personalizada';
+  }
+  return `Noche ${night}`;
+}
 
 /** Mid-night AI escalation mirroring FNaF 1 (at 2 AM / 3 AM / 4 AM) */
 export function getEffectiveAI(night: number, baseAI: AILevels, hour: number): AILevels {
+  if (night === SECRET_NIGHT_ID) {
+    return { bruno: 0, pip: 0, marga: 0, rocco: 20 };
+  }
   if (night === 7) return baseAI; // Custom night keeps exact player values
   const next: AILevels = { ...baseAI };
   if (hour >= 2) {
@@ -150,9 +177,6 @@ export function getEffectiveAI(night: number, baseAI: AILevels, hour: number): A
     rocco: Math.min(20, next.rocco),
   };
 }
-
-/** Exact seconds per in-game hour (48s * 6 = 4m 48s full night — tense and completable in one sitting) */
-export const SECONDS_PER_HOUR = 48;
 
 export const SAVE_STORAGE_KEY = 'cinco_noches_bruno_save_v1';
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Maximize, Minimize, Star, Volume2, VolumeX } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Flame, Maximize, Minimize, Star, Users, Volume2, VolumeX } from 'lucide-react';
 import { GAME_ASSETS } from '../game/assets';
 import { AILevels, SaveProgress } from '../game/types';
 import { StaticNoiseCanvas } from './StaticNoiseCanvas';
@@ -11,6 +11,8 @@ interface TitleScreenProps {
   onToggleMute: () => void;
   onToggleFullscreen: () => void;
   onStartNight: (night: number, customAI?: AILevels) => void;
+  onOpenCoop: () => void;
+  onStartSecretNight: () => void;
 }
 
 const CUSTOM_ROSTER: Array<{
@@ -31,6 +33,8 @@ export function TitleScreen({
   onToggleMute,
   onToggleFullscreen,
   onStartNight,
+  onOpenCoop,
+  onStartSecretNight,
 }: TitleScreenProps) {
   const [showCustom, setShowCustom] = useState(false);
   const [customAI, setCustomAI] = useState<AILevels>({
@@ -250,7 +254,7 @@ export function TitleScreen({
           <button
             type="button"
             onClick={() => onStartNight(1)}
-            className="group flex items-center gap-3 font-crt text-4xl sm:text-5xl [@media(max-height:460px)]:text-[28px] [@media(max-height:460px)]:leading-tight tracking-wider text-white/95 hover:text-white active:text-amber-200 cursor-pointer transition-all hover:translate-x-1 touch-manipulation py-0.5 [@media(max-height:460px)]:py-0"
+            className="group flex items-center gap-3 font-crt text-4xl sm:text-5xl [@media(max-height:460px)]:text-[24px] [@media(max-height:460px)]:leading-tight tracking-wider text-white/95 hover:text-white active:text-amber-200 cursor-pointer transition-all hover:translate-x-1 touch-manipulation py-0.5 [@media(max-height:460px)]:py-0"
           >
             <span className="hidden sm:inline opacity-0 group-hover:opacity-100 transition-opacity text-amber-200">
               &gt;&gt;
@@ -263,7 +267,7 @@ export function TitleScreen({
             onClick={() => onStartNight(save.unlockedNight)}
             className="group flex flex-col items-start cursor-pointer transition-transform hover:translate-x-1 touch-manipulation py-0.5 [@media(max-height:460px)]:py-0"
           >
-            <span className="flex items-center gap-3 font-crt text-4xl sm:text-5xl [@media(max-height:460px)]:text-[28px] [@media(max-height:460px)]:leading-tight tracking-wider text-white/95 group-hover:text-white group-active:text-amber-200 transition-colors">
+            <span className="flex items-center gap-3 font-crt text-4xl sm:text-5xl [@media(max-height:460px)]:text-[24px] [@media(max-height:460px)]:leading-tight tracking-wider text-white/95 group-hover:text-white group-active:text-amber-200 transition-colors">
               <span className="hidden sm:inline opacity-0 group-hover:opacity-100 transition-opacity text-amber-200">
                 &gt;&gt;
               </span>
@@ -277,7 +281,7 @@ export function TitleScreen({
           <button
             type="button"
             onClick={() => onStartNight(6)}
-            className="group flex items-center gap-3 font-crt text-4xl sm:text-5xl [@media(max-height:460px)]:text-[28px] [@media(max-height:460px)]:leading-tight tracking-wider text-white/85 hover:text-white active:text-amber-200 cursor-pointer transition-all hover:translate-x-1 mt-0.5 [@media(max-height:460px)]:mt-0 touch-manipulation py-0.5 [@media(max-height:460px)]:py-0"
+            className="group flex items-center gap-3 font-crt text-4xl sm:text-5xl [@media(max-height:460px)]:text-[24px] [@media(max-height:460px)]:leading-tight tracking-wider text-white/85 hover:text-white active:text-amber-200 cursor-pointer transition-all hover:translate-x-1 mt-0.5 [@media(max-height:460px)]:mt-0 touch-manipulation py-0.5 [@media(max-height:460px)]:py-0"
           >
             <span className="hidden sm:inline opacity-0 group-hover:opacity-100 transition-opacity text-amber-200">
               &gt;&gt;
@@ -288,14 +292,38 @@ export function TitleScreen({
           <button
             type="button"
             onClick={() => setShowCustom(true)}
-            className="group flex items-center gap-3 font-crt text-4xl sm:text-5xl [@media(max-height:460px)]:text-[28px] [@media(max-height:460px)]:leading-tight tracking-wider text-white/85 hover:text-white active:text-amber-200 cursor-pointer transition-all hover:translate-x-1 touch-manipulation py-0.5 [@media(max-height:460px)]:py-0"
+            className="group flex items-center gap-3 font-crt text-4xl sm:text-5xl [@media(max-height:460px)]:text-[26px] [@media(max-height:460px)]:leading-tight tracking-wider text-white/85 hover:text-white active:text-amber-200 cursor-pointer transition-all hover:translate-x-1 touch-manipulation py-0.5 [@media(max-height:460px)]:py-0"
           >
             <span className="hidden sm:inline opacity-0 group-hover:opacity-100 transition-opacity text-amber-200">
               &gt;&gt;
             </span>
             <span>Noche Personalizada</span>
           </button>
+
+          <button
+            type="button"
+            onClick={onOpenCoop}
+            className="group flex items-center gap-2.5 sm:gap-3 font-crt text-4xl sm:text-5xl [@media(max-height:460px)]:text-[26px] [@media(max-height:460px)]:leading-tight tracking-wider text-amber-200 hover:text-amber-100 active:text-white cursor-pointer transition-all hover:translate-x-1 touch-manipulation py-0.5 [@media(max-height:460px)]:py-0 mt-0.5 [@media(max-height:460px)]:mt-0"
+          >
+            <span className="hidden sm:inline opacity-0 group-hover:opacity-100 transition-opacity text-amber-300">
+              &gt;&gt;
+            </span>
+            <Users className="w-5 h-5 sm:w-6 sm:h-6 text-amber-300 shrink-0" aria-hidden="true" />
+            <span>Dúo Online</span>
+          </button>
         </nav>
+
+        {/* Subtle secret night trigger tucked bottom-right */}
+        <button
+          type="button"
+          onClick={onStartSecretNight}
+          title="Noche Secreta: Furia de Rocco"
+          aria-label="Noche Secreta: Furia de Rocco"
+          className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] right-[max(14px,env(safe-area-inset-right))] sm:bottom-6 sm:right-6 z-30 flex items-center gap-1.5 px-2.5 py-1.5 bg-[#23090b]/80 hover:bg-[#3f1114] border border-red-500/45 text-red-200/85 hover:text-red-100 font-mono text-xs tracking-widest cursor-pointer touch-manipulation"
+        >
+          <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>???</span>
+        </button>
 
         {/* Quiet device-aware control hint */}
         <div className="font-mono text-[11px] sm:text-xs text-neutral-400 leading-relaxed">
