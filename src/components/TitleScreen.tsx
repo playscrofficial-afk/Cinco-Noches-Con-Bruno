@@ -200,8 +200,19 @@ export function TitleScreen({
         className="pointer-events-none fixed left-0 right-0 h-16 bg-gradient-to-b from-transparent via-white/10 to-transparent animate-crt-bar z-10"
       />
 
-      {/* Tactile Fullscreen & Audio controls top-right */}
+      {/* Tactile Secret Night, Fullscreen & Audio controls top-right */}
       <div className="fixed top-[max(14px,env(safe-area-inset-top))] right-[max(14px,env(safe-area-inset-right))] sm:top-6 sm:right-6 z-30 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onStartSecretNight}
+          title="Noche Secreta: Furia de Rocco"
+          aria-label="Noche Secreta: Furia de Rocco"
+          className="push-btn-3d relative flex items-center gap-1.5 px-3 py-2 bg-gradient-to-b from-[#3f1114] to-[#210709] border border-red-500/50 text-red-200/90 hover:text-red-100 hover:brightness-115 font-mono text-xs tracking-widest cursor-pointer touch-manipulation"
+        >
+          <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>???</span>
+        </button>
+
         <button
           type="button"
           onClick={onToggleFullscreen}
@@ -312,18 +323,6 @@ export function TitleScreen({
             <span>Dúo Online</span>
           </button>
         </nav>
-
-        {/* Subtle secret night trigger tucked bottom-right */}
-        <button
-          type="button"
-          onClick={onStartSecretNight}
-          title="Noche Secreta: Furia de Rocco"
-          aria-label="Noche Secreta: Furia de Rocco"
-          className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] right-[max(14px,env(safe-area-inset-right))] sm:bottom-6 sm:right-6 z-30 flex items-center gap-1.5 px-2.5 py-1.5 bg-[#23090b]/80 hover:bg-[#3f1114] border border-red-500/45 text-red-200/85 hover:text-red-100 font-mono text-xs tracking-widest cursor-pointer touch-manipulation"
-        >
-          <Flame className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>???</span>
-        </button>
 
         {/* Quiet device-aware control hint */}
         <div className="font-mono text-[11px] sm:text-xs text-neutral-400 leading-relaxed">

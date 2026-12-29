@@ -1,0 +1,90 @@
+{
+  "entities": {
+    "CoopRoom": {
+      "title": "CoopRoom",
+      "description": "Online 2-player co-op room state synced via Firestore so players on phones and PCs share the same security office even on static hosts like Netlify.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[A-Z2-9]{4}$" },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phase": {
+          "type": "string",
+          "enum": ["LOBBY", "NIGHT_INTRO", "PLAYING", "POWER_OUT", "JUMPSCARE", "WIN_6AM", "SECRET_INTERMISSION", "GAME_OVER"]
+        },
+        "night": { "type": "number" },
+        "isSecretNight": { "type": "boolean" },
+        "baseAI": { "type": "object" },
+        "elapsedSec": { "type": "number" },
+        "secondsPerHour": { "type": "number" },
+        "power": { "type": "number" },
+        "leftDoorClosed": { "type": "boolean" },
+        "rightDoorClosed": { "type": "boolean" },
+        "leftLightOn": { "type": "boolean" },
+        "rightLightOn": { "type": "boolean" },
+        "leftButtonJammed": { "type": "boolean" },
+        "rightButtonJammed": { "type": "boolean" },
+        "brunoLoc": { "type": "string", "maxLength": 12 },
+        "pipLoc": { "type": "string", "maxLength": 12 },
+        "margaLoc": { "type": "string", "maxLength": 12 },
+        "roccoStage": { "type": "number" },
+        "roccoSprinting": { "type": "boolean" },
+        "roccoSprintStartedAt": { "type": "number" },
+        "goldenPoster": { "type": "boolean" },
+        "goldenInOffice": { "type": "boolean" },
+        "powerOutEyesVisible": { "type": "boolean" },
+        "attacker": { "type": "string", "enum": ["bruno", "pip", "marga", "rocco", "dorado"] },
+        "interferenceSeq": { "type": "number" },
+        "nextNightAfterSecret": { "type": "number" },
+        "secretIntermissionQueued": { "type": "boolean" },
+        "sfxSeq": { "type": "number" },
+        "sfxType": { "type": "string", "maxLength": 32 },
+        "sfxDurationSec": { "type": "number" },
+        "sfxCount": { "type": "number" },
+        "sfxRightSide": { "type": "boolean" },
+        "p1": { "type": "object" },
+        "p2": { "type": "object" },
+        "serverNow": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "hostId",
+        "phase",
+        "night",
+        "isSecretNight",
+        "baseAI",
+        "elapsedSec",
+        "secondsPerHour",
+        "power",
+        "leftDoorClosed",
+        "rightDoorClosed",
+        "leftLightOn",
+        "rightLightOn",
+        "leftButtonJammed",
+        "rightButtonJammed",
+        "brunoLoc",
+        "pipLoc",
+        "margaLoc",
+        "roccoStage",
+        "roccoSprinting",
+        "goldenPoster",
+        "goldenInOffice",
+        "powerOutEyesVisible",
+        "attacker",
+        "interferenceSeq",
+        "secretIntermissionQueued",
+        "sfxSeq",
+        "sfxType",
+        "p1",
+        "serverNow"
+      ]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/CoopRoom" },
+      "description": "Ephemeral 2-player co-op room documents accessed strictly by exact 4-character room code (list disabled)."
+    }
+  }
+}

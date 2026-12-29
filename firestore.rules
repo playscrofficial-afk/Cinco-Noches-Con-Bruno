@@ -1,0 +1,146 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 4 && code.matches('^[A-Z2-9]{4}$');
+    }
+
+    function isValidPhase(p) {
+      return p in [
+        'LOBBY',
+        'NIGHT_INTRO',
+        'PLAYING',
+        'POWER_OUT',
+        'JUMPSCARE',
+        'WIN_6AM',
+        'SECRET_INTERMISSION',
+        'GAME_OVER'
+      ];
+    }
+
+    function isValidLoc(l) {
+      return l in ['1A', '1B', '1C', '2A', '2B', '3', '4A', '4B', '5', '6', '7', 'LEFT_DOOR', 'RIGHT_DOOR', 'OFFICE'];
+    }
+
+    function isValidCam(c) {
+      return c in ['1A', '1B', '1C', '2A', '2B', '3', '4A', '4B', '5', '6', '7'];
+    }
+
+    function isValidAttacker(a) {
+      return a in ['bruno', 'pip', 'marga', 'rocco', 'dorado'];
+    }
+
+    function isValidAI(ai) {
+      return ai is map
+        && ai.keys().hasAll(['bruno', 'pip', 'marga', 'rocco'])
+        && ai.keys().hasOnly(['bruno', 'pip', 'marga', 'rocco'])
+        && ai.bruno is number && ai.bruno >= 0 && ai.bruno <= 20
+        && ai.pip is number && ai.pip >= 0 && ai.pip <= 20
+        && ai.marga is number && ai.marga >= 0 && ai.marga <= 20
+        && ai.rocco is number && ai.rocco >= 0 && ai.rocco <= 20;
+    }
+
+    function isValidPlayer(p) {
+      return p == null || (
+        p is map
+        && p.keys().hasAll(['id', 'connected', 'cameraOpen', 'activeCam', 'panX', 'label', 'lastSeen'])
+        && p.keys().hasOnly(['id', 'connected', 'cameraOpen', 'activeCam', 'panX', 'label', 'lastSeen'])
+        && p.id is string && p.id.size() >= 1 && p.id.size() <= 80
+        && p.connected is bool
+        && p.cameraOpen is bool
+        && isValidCam(p.activeCam)
+        && p.panX is number && p.panX >= 0 && p.panX <= 1
+        && p.label is string && p.label.size() >= 1 && p.label.size() <= 24
+        && p.lastSeen is number
+      );
+    }
+
+    function isValidRoom(data, roomCode) {
+      return data.keys().hasAll([
+          'code', 'hostId', 'phase', 'night', 'isSecretNight', 'baseAI',
+          'elapsedSec', 'secondsPerHour', 'power',
+          'leftDoorClosed', 'rightDoorClosed', 'leftLightOn', 'rightLightOn',
+          'leftButtonJammed', 'rightButtonJammed',
+          'brunoLoc', 'pipLoc', 'margaLoc', 'roccoStage', 'roccoSprinting',
+          'roccoSprintStartedAt', 'goldenPoster', 'goldenInOffice',
+          'powerOutEyesVisible', 'attacker', 'interferenceSeq',
+          'nextNightAfterSecret', 'secretIntermissionQueued',
+          'sfxSeq', 'sfxType', 'sfxDurationSec', 'sfxCount', 'sfxRightSide',
+          'p1', 'p2', 'serverNow'
+        ])
+        && data.keys().hasOnly([
+          'code', 'hostId', 'phase', 'night', 'isSecretNight', 'baseAI',
+          'elapsedSec', 'secondsPerHour', 'power',
+          'leftDoorClosed', 'rightDoorClosed', 'leftLightOn', 'rightLightOn',
+          'leftButtonJammed', 'rightButtonJammed',
+          'brunoLoc', 'pipLoc', 'margaLoc', 'roccoStage', 'roccoSprinting',
+          'roccoSprintStartedAt', 'goldenPoster', 'goldenInOffice',
+          'powerOutEyesVisible', 'attacker', 'interferenceSeq',
+          'nextNightAfterSecret', 'secretIntermissionQueued',
+          'sfxSeq', 'sfxType', 'sfxDurationSec', 'sfxCount', 'sfxRightSide',
+          'p1', 'p2', 'serverNow'
+        ])
+        && data.code == roomCode
+        && data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 80
+        && isValidPhase(data.phase)
+        && data.night is number && data.night >= 1 && data.night <= 8
+        && data.isSecretNight is bool
+        && isValidAI(data.baseAI)
+        && data.elapsedSec is number && data.elapsedSec >= 0 && data.elapsedSec <= 600
+        && data.secondsPerHour is number && data.secondsPerHour >= 10 && data.secondsPerHour <= 120
+        && data.power is number && data.power >= 0 && data.power <= 100
+        && data.leftDoorClosed is bool
+        && data.rightDoorClosed is bool
+        && data.leftLightOn is bool
+        && data.rightLightOn is bool
+        && data.leftButtonJammed is bool
+        && data.rightButtonJammed is bool
+        && isValidLoc(data.brunoLoc)
+        && isValidLoc(data.pipLoc)
+        && isValidLoc(data.margaLoc)
+        && data.roccoStage is number && data.roccoStage >= 0 && data.roccoStage <= 3
+        && data.roccoSprinting is bool
+        && (data.roccoSprintStartedAt == null || data.roccoSprintStartedAt is number)
+        && data.goldenPoster is bool
+        && data.goldenInOffice is bool
+        && data.powerOutEyesVisible is bool
+        && isValidAttacker(data.attacker)
+        && data.interferenceSeq is number && data.interferenceSeq >= 0
+        && (data.nextNightAfterSecret == null || (data.nextNightAfterSecret is number && data.nextNightAfterSecret >= 1 && data.nextNightAfterSecret <= 8))
+        && data.secretIntermissionQueued is bool
+        && data.sfxSeq is number && data.sfxSeq >= 0
+        && data.sfxType is string && data.sfxType.size() <= 32
+        && data.sfxDurationSec is number && data.sfxDurationSec >= 0 && data.sfxDurationSec <= 10
+        && data.sfxCount is number && data.sfxCount >= 0 && data.sfxCount <= 20
+        && data.sfxRightSide is bool
+        && isValidPlayer(data.p1)
+        && isValidPlayer(data.p2)
+        && data.serverNow is number;
+    }
+
+    // Ephemeral 2-player co-op rooms keyed strictly by 4-char code (no list scraping, no PII)
+    match /rooms/{roomCode} {
+      allow get: if isValidRoomCode(roomCode);
+      allow list: if false;
+      allow create: if isValidRoomCode(roomCode) && isValidRoom(incoming(), roomCode);
+      allow update: if isValidRoomCode(roomCode)
+        && isValidRoom(incoming(), roomCode)
+        && incoming().code == existing().code
+        && incoming().hostId == existing().hostId;
+      allow delete: if isValidRoomCode(roomCode);
+    }
+  }
+}
